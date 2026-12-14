@@ -27,7 +27,7 @@ follows the lamp's colour and who falls asleep when the lamp does.
 - **Live in the app from anywhere** through a free EMQX Cloud MQTT broker (TLS), or **over Bluetooth** when you are nearby with no internet.
 - **Animated buddy**: the outfit takes the lamp's colour, hops when the plant is touched, curls up asleep when the lamp sleeps. Pick from 4 outfits, 6 hairstyles and 2 glow styles.
 - **Installable web app (PWA)** that works offline and asks before updating itself.
-- **Printable enclosure** (OpenSCAD source + STLs) with a screwless twist lock.
+- **Printable enclosure** with a screwless twist lock: parametric [OpenSCAD](https://openscad.org/) model plus ready-to-print STLs.
 
 ## How it works
 
@@ -51,6 +51,7 @@ Details: [docs/architecture.md](docs/architecture.md).
 |---|---|
 | Use a finished Plant Buddy and the app | [User guide](docs/user-guide.md) |
 | Build one: parts, wiring, enclosure | [Build guide](docs/build-guide.md) |
+| Change or re-export the 3D-printed base | [Enclosure guide (OpenSCAD)](hardware/enclosure/README.md) |
 | Compile and flash the firmware | [Firmware](docs/firmware.md) |
 | Run my own cloud broker | [Cloud setup](docs/cloud-setup.md) |
 | Develop or deploy the app | [App](docs/app.md) |

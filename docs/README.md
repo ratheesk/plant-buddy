@@ -7,6 +7,7 @@
 **Building one**
 - [Build guide](build-guide.md): parts list, power and wiring, printing and assembling the enclosure.
 - [Firmware](firmware.md): toolchain, board settings, secrets, flashing, configuration.
+- [Enclosure guide](../hardware/enclosure/README.md): customise and export the OpenSCAD model, rebuild the 1:1 drawing.
 - [Cloud setup](cloud-setup.md): create the free EMQX broker, logins and the access rule.
 - [App](app.md): run, build and deploy the web app; how updates work.
 

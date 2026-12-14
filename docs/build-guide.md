@@ -26,6 +26,7 @@ The full schematic, wiring table and pinout are also in
 | PLA filament | ~80 g | White/natural for the base so it glows |
 
 Tools: soldering iron, multimeter, 3D printer, a computer with USB-C.
+Software: Arduino IDE (firmware), and [OpenSCAD](https://openscad.org/) only if you want to change the enclosure.
 
 ## 2. Power
 
@@ -95,20 +96,17 @@ Files are in [`hardware/enclosure/`](../hardware/enclosure/):
 | `stl/round_base.stl` | Base: Ø130 × 51 mm, vase pocket, standoffs, switch slot, USB-C cut-out. Print in **white/natural PLA** so the wall glows. |
 | `stl/round_top.stl` | Top plate with the twist lock. Any colour. |
 | `stl/round_window.stl` | 1 mm clear disc for the light window under the vase. Clear/natural PLA or PETG. |
-| `plant_buddy_base.scad` | OpenSCAD source; all dimensions are variables at the top. |
+| `plant_buddy_base.scad` | OpenSCAD source; all dimensions are variables at the top. See the [enclosure guide](../hardware/enclosure/README.md). |
 | `MEASUREMENTS.md` | Where every dimension came from, and **what to measure with calipers before printing**. |
 | `drawings/plant_buddy_A4_1to1.pdf` | 1:1 printable drawing to check parts against paper. |
 
 All parts print upright with no supports (0.2 mm layers are fine).
 
-If your parts differ (switch lever height, USB-C height, battery holder, LED height), change the
-numbers at the top of `plant_buddy_base.scad` and export again:
-
-```sh
-openscad -o stl/round_base.stl   -D 'part="base"'   plant_buddy_base.scad
-openscad -o stl/round_top.stl    -D 'part="top"'    plant_buddy_base.scad
-openscad -o stl/round_window.stl -D 'part="window"' plant_buddy_base.scad
-```
+The model is written in **OpenSCAD** (free, parametric). If your vase or parts differ (switch lever
+height, USB-C height, battery holder, LED height), change the numbers at the top of
+`plant_buddy_base.scad` and export new STLs. Installing OpenSCAD, the variables to change, exporting
+and rebuilding the drawing are all covered in the
+**[enclosure guide](../hardware/enclosure/README.md)**.
 
 ### Assembly
 
