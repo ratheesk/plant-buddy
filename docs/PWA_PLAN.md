@@ -10,13 +10,13 @@ No hardware changes. Everything below is firmware and software only.
  Plant Buddy (ESP32-C3)              cloud                         phone
  ┌───────────────────────┐   MQTT over TLS   ┌──────────────┐  MQTT over WSS  ┌──────────────┐
  │ touch → next colour   │ ────────────────► │ MQTT broker  │ ──────────────► │ PWA          │
- │ publishes state       │ ◄──────────────── │ (HiveMQ      │ ◄────────────── │ (GitHub      │
- │ Wi-Fi setup portal    │   commands / OTA  │  Cloud free) │                 │  Pages)      │
+ │ publishes state       │ ◄──────────────── │ (EMQX        │ ◄────────────── │ (GitHub      │
+ │ Wi-Fi setup portal    │   commands / OTA  │  Serverless) │                 │  Pages)      │
  └───────────────────────┘                   └──────────────┘                 └──────────────┘
           ▲ firmware .bin over HTTPS (OTA) from GitHub Releases
 ```
 
-* The **broker** passes messages between the device and the app, so neither needs to know the other's IP. The free HiveMQ Cloud tier is enough (TLS, WebSockets, 100 connections). EMQX Serverless is an alternative.
+* The **broker** passes messages between the device and the app, so neither needs to know the other's IP. It runs on **EMQX Cloud Serverless** (deployment `qc1ec631`, Asia-Pacific): free quota of 1 million session-minutes and 1 GB a month, spend limit $0, TLS on 8883 and secure WebSockets on 8084. Address: `qc1ec631.ala.asia-southeast1.emqxsl.com`.
 * The **PWA** is a static site served over HTTPS (GitHub Pages or Netlify), which iPhone and Android both need before they can install it. It uses `mqtt.js` over secure WebSockets.
 
 ## 1. Device identity
@@ -111,5 +111,5 @@ Two methods:
 
 ## Needed from you
 
-* A free HiveMQ Cloud account (or EMQX). You create the cluster, I write the code that uses it.
+* An MQTT username/password, added by you in the EMQX console (Access Control → Authentication). It goes in `secrets.h`, which git ignores.
 * A GitHub repo for the PWA hosting and firmware releases. The project isn't a git repo yet.
