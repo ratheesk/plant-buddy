@@ -177,3 +177,27 @@ input {
 /* ---------- Bluetooth ---------- */
 .ble-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; text-align: left; }
 button.link { background: none; border: 0; color: var(--accent); font-size: 15px; font-weight: 600; cursor: pointer; padding: 6px; }
+
+/* ---------- "New version available" ---------- */
+.update-toast {
+  position: fixed;
+  z-index: 10;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #1f4d2b;
+  color: #fff;
+  border-radius: 14px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  animation: slide-up 0.25s ease-out;
+}
+.update-toast span { flex: 1; font-weight: 600; font-size: 15px; }
+.update-go { background: #fff; color: #1f4d2b; border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+.update-x { background: none; border: 0; color: rgba(255, 255, 255, 0.7); font-size: 16px; padding: 6px; cursor: pointer; }
+@keyframes slide-up { from { transform: translateY(20px); opacity: 0; } }

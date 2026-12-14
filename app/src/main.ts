@@ -1,10 +1,8 @@
 import "./style.css";
 import mqtt, { type MqttClient } from "mqtt";
-import { registerSW } from "virtual:pwa-register";
+import { BUILD_ID, checkNow } from "./updates";
 import { COLOR_NAMES, MQTT_URL, MQTT_USER } from "./config";
 import { PlantBle, bleSupported, type BleState } from "./ble";
-
-registerSW({ immediate: true });
 
 // ---------- Types ----------
 type Plant = { id: string; key: string };
@@ -251,6 +249,8 @@ let currentId = "";
 let pulseId = "";
 let addError = "";
 let addPrefill = { id: "", key: "" };
+let keepPrefill = false;
+let updateMsg = "";
 
 function pulse(id: string) {
   pulseId = id;
@@ -327,6 +327,14 @@ function plantView(): string {
     </main>`;
 }
 
+function replaceWarning(): string {
+  const id = addPrefill.id.trim().toUpperCase();
+  const old = plants.find((p) => p.id === id);
+  if (!old || old.key === addPrefill.key.trim().toLowerCase()) return "";
+  return `<p class="error small">${esc(id)} is already on this phone with a different pairing key.
+    Adding it again replaces the key. Only do this if you got the link from your own plant's setup page.</p>`;
+}
+
 function addView(): string {
   return `${header("Add a plant", true)}
     <main>
@@ -336,6 +344,7 @@ function addView(): string {
         <input id="pid" name="id" placeholder="PB-E50284" autocapitalize="characters" autocomplete="off" value="${esc(addPrefill.id)}" required>
         <label for="pkey">Pairing key</label>
         <input id="pkey" name="key" placeholder="8 letters/numbers" autocapitalize="none" autocomplete="off" value="${esc(addPrefill.key)}" required>
+        ${replaceWarning()}
         ${addError ? `<p class="error">${esc(addError)}</p>` : ""}
         <button class="btn" type="submit">Add plant</button>
       </form>
@@ -353,6 +362,9 @@ function settingsView(): string {
         <button class="btn" type="submit">Save & connect</button>
         <p class="muted small">Status: ${connState === "online" ? "connected" : connState === "auth" ? "login needed" : connState}</p>
       </form>
+      <div class="card"><h2>App version</h2>
+        <p class="muted small">Build <b>${esc(BUILD_ID)}</b>${updateMsg ? ` · ${esc(updateMsg)}` : ""}</p>
+        <button class="btn ghost" type="button" data-check-update>Check for updates</button></div>
       <div class="card"><h2>About</h2><p class="muted small">Plant Buddy app · ${plants.length} plant${plants.length === 1 ? "" : "s"} paired.
         <br><a href="https://github.com/ratheesk/plant-buddy" target="_blank" rel="noopener">Source on GitHub</a></p></div>
     </main>`;
@@ -382,15 +394,12 @@ function route() {
   const h = location.hash;
   // Pairing link from the plant's setup page: #add=PB-XXXXXX&key=xxxxxxxx
   if (h.startsWith("#add=")) {
+    // A link only fills in the form; nothing changes until the user taps "Add plant".
     const q = new URLSearchParams(h.slice(1));
-    const id = q.get("add") ?? "";
-    const key = q.get("key") ?? "";
-    const err = addPlant(id, key);
-    if (err) {
-      addError = err;
-      addPrefill = { id, key };
-      location.replace("#/add");
-    } else location.replace(`#/plant/${id.toUpperCase()}`);
+    addPrefill = { id: (q.get("add") ?? "").slice(0, 12), key: (q.get("key") ?? "").slice(0, 12) };
+    addError = "";
+    keepPrefill = true;
+    location.replace("#/add");
     return;
   }
   const m = h.match(/^#\/plant\/(PB-[0-9A-F]{6})$/);
@@ -400,10 +409,11 @@ function route() {
   } else if (h === "#/add") view = "add";
   else if (h === "#/settings") view = "settings";
   else view = "list";
-  if (view !== "add") {
+  if (view !== "add" && !keepPrefill) {
     addError = "";
     addPrefill = { id: "", key: "" };
   }
+  keepPrefill = false;
   render();
 }
 
@@ -430,6 +440,15 @@ $app.addEventListener("submit", (e) => {
 
 $app.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
+  if (t.closest("[data-check-update]")) {
+    updateMsg = "checking…";
+    render();
+    void checkNow().then((r) => {
+      updateMsg = r === "updating" ? "new version found, downloading…" : r === "latest" ? "you have the latest version" : "can't check (offline?)";
+      render();
+    });
+    return;
+  }
   const on = t.closest<HTMLElement>("[data-ble]");
   if (on) return void bleConnect(on.dataset.ble!);
   const off = t.closest<HTMLElement>("[data-ble-off]");
