@@ -21,8 +21,12 @@
  *   Green flashes = connected and saved. Red flashes = failed, try again.
  *   Hold the plant for 3 s to cancel setup. It also closes by itself after 5 min.
  *
- * Phase 1 of docs/PWA_PLAN.md: device ID + pairing key, Wi-Fi setup.
- * MQTT (phase 2) and OTA (phase 4) come next.
+ * Cloud (EMQX over MQTT/TLS), topics under plantbuddy/<ID>-<KEY>/ :
+ *   state  (retained) {"on":true,"index":1,"rgb":[255,70,0],"batt_mv":3920,"fw":"1.2.0","name":"..."}
+ *   touch             {"index":2,"rgb":[...]}  - one per touch
+ *   status (retained) online | asleep | offline (offline = broker's last will)
+ *
+ * Phases 1+2 of docs/PWA_PLAN.md. OTA (phase 4) comes next.
  */
 
 #include <Arduino.h>
@@ -34,9 +38,18 @@
 #include "esp_mac.h"
 #include "esp_random.h"
 #include "esp_idf_version.h"
+#include "esp_system.h"
+#include "mqtt_client.h"     // ESP-IDF MQTT client, built into the ESP32 core
+#include "esp_crt_bundle.h"  // trusted root certificates for TLS
 #include "setup_page.h"
 
-#define FW_VERSION "1.1.0-wifi"
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#error "Copy secrets.example.h to secrets.h and paste the EMQX device password into it"
+#endif
+
+#define FW_VERSION "1.2.0"
 
 // ---------- Pins ----------
 constexpr uint8_t PIN_TOUCH = 3;   // TTP223 I/O (must be GPIO0-5 for deep-sleep wake)
@@ -208,6 +221,7 @@ void goToSleep() {
   fadeTo({0, 0, 0}, 600);
   waitForRelease();  // otherwise the held touch wakes us instantly
 
+  announceSleep();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
 
@@ -227,6 +241,102 @@ void goToSleep() {
 void lowBatteryWarning() {
   flash({255, 0, 0}, 3);
   goToSleep();
+}
+
+// ---------- Cloud (MQTT) ----------
+esp_mqtt_client_handle_t mqtt = nullptr;
+volatile bool mqttUp = false;           // connected to the broker
+volatile bool mqttFresh = false;        // just connected -> send status + state from loop()
+volatile int  lastAckId = -1;           // msg id of the last QoS1 publish the broker confirmed
+bool          mqttRunning = false;
+String        topicBase, willTopic;
+
+bool cloudConfigured() { return strlen(MQTT_PASS) > 0; }
+
+void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
+  auto* e = (esp_mqtt_event_handle_t)data;
+  switch ((esp_mqtt_event_id_t)id) {
+    case MQTT_EVENT_CONNECTED:    mqttUp = true; mqttFresh = true; break;
+    case MQTT_EVENT_DISCONNECTED: mqttUp = false; break;
+    case MQTT_EVENT_PUBLISHED:    lastAckId = e->msg_id; break;
+    case MQTT_EVENT_ERROR:
+      if (e->error_handle && e->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED)
+        Serial.printf("[mqtt] refused (code %d) - check MQTT_USER / MQTT_PASS in secrets.h\n",
+                      e->error_handle->connect_return_code);
+      else
+        Serial.println("[mqtt] connection error");
+      break;
+    default: break;
+  }
+}
+
+void mqttStart() {
+  if (!cloudConfigured() || mqttRunning) return;
+  if (!mqtt) {
+    topicBase = "plantbuddy/" + deviceId + "-" + pairingKey() + "/";
+    willTopic = topicBase + "status";
+    static String uri = String("mqtts://") + MQTT_HOST + ":" + MQTT_PORT;
+    esp_mqtt_client_config_t cfg = {};
+    cfg.broker.address.uri = uri.c_str();
+    cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
+    cfg.credentials.username = MQTT_USER;
+    cfg.credentials.client_id = deviceId.c_str();
+    cfg.credentials.authentication.password = MQTT_PASS;
+    cfg.session.keepalive = 30;
+    cfg.session.last_will.topic = willTopic.c_str();
+    cfg.session.last_will.msg = "offline";
+    cfg.session.last_will.qos = 1;
+    cfg.session.last_will.retain = 1;
+    cfg.network.reconnect_timeout_ms = 5000;
+    mqtt = esp_mqtt_client_init(&cfg);
+    esp_mqtt_client_register_event(mqtt, MQTT_EVENT_ANY, mqttEvent, nullptr);
+  }
+  esp_mqtt_client_start(mqtt);
+  mqttRunning = true;
+}
+
+void mqttStop() {
+  if (!mqttRunning) return;
+  esp_mqtt_client_stop(mqtt);
+  mqttRunning = false;
+  mqttUp = false;
+}
+
+int publish(const char* sub, const String& msg, int qos, bool retain) {
+  if (!mqttUp) return -1;
+  return esp_mqtt_client_publish(mqtt, (topicBase + sub).c_str(), msg.c_str(), msg.length(), qos, retain);
+}
+
+String stateJson(bool on) {
+  Color c = PALETTE[colorIndex];
+  String n = plantName; n.replace("\\", "\\\\"); n.replace("\"", "\\\"");
+  char buf[256];
+  snprintf(buf, sizeof(buf),
+           "{\"on\":%s,\"index\":%u,\"rgb\":[%u,%u,%u],\"batt_mv\":%u,\"fw\":\"%s\",\"name\":\"%s\"}",
+           on ? "true" : "false", colorIndex, c.r, c.g, c.b, batteryMilliVolts(), FW_VERSION, n.c_str());
+  return buf;
+}
+
+void publishState(bool on) { publish("state", stateJson(on), 1, true); }
+
+void publishTouch() {
+  Color c = PALETTE[colorIndex];
+  char buf[64];
+  snprintf(buf, sizeof(buf), "{\"index\":%u,\"rgb\":[%u,%u,%u]}", colorIndex, c.r, c.g, c.b);
+  publish("touch", buf, 0, false);
+  publishState(true);
+}
+
+// Before deep sleep: tell the app "asleep" (retained) and wait briefly for the broker to confirm.
+void announceSleep() {
+  if (!mqttUp) return;
+  publishState(false);
+  int id = publish("status", "asleep", 1, true);
+  uint32_t t0 = millis();
+  while (id > 0 && lastAckId != id && millis() - t0 < 1500) delay(10);
+  esp_mqtt_client_disconnect(mqtt);     // clean disconnect -> broker does NOT send "offline"
+  delay(50);
+  mqttStop();
 }
 
 // ---------- Normal Wi-Fi (background, never blocks the light) ----------
@@ -270,6 +380,7 @@ String htmlEscape(const String& s) {
       case '>': o += F("&gt;");   break;
       case '"': o += F("&quot;"); break;
       case '\'': o += F("&#39;"); break;
+      case '%': o += F("&#37;");  break;   // so user text can never look like a %PLACEHOLDER%
       default:  o += c;
     }
   }
@@ -374,6 +485,7 @@ void enterSetup(uint8_t returnIndex) {
   tryReason = "";
   setupStartedAt = millis();
 
+  mqttStop();
   WiFi.disconnect(false);
   WiFi.persistent(false);
   WiFi.mode(WIFI_AP_STA);
@@ -506,7 +618,7 @@ void setup() {
   loadIdentity();
 
   colorIndex = savedIndex % PALETTE_SIZE;
-  poweredOn = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
+  poweredOn = esp_reset_reason() != ESP_RST_DEEPSLEEP;   // switch on / reset, not a wake from sleep
   if (poweredOn) colorIndex = 0;        // fresh power-on: start on red
 
   if (batteryLow()) lowBatteryWarning();
@@ -551,15 +663,25 @@ void loop() {
 
     colorIndex = (colorIndex + 1) % PALETTE_SIZE;
     fadeTo(PALETTE[colorIndex], 150);
+    publishTouch();
     lastActivity = millis();
   }
 
-  // Background Wi-Fi status (phase 2 will publish to MQTT here)
+  if (mqttFresh) {
+    mqttFresh = false;
+    publish("status", "online", 1, true);
+    publishState(true);
+    Serial.printf("[mqtt] connected, publishing to %s*\n", topicBase.c_str());
+  }
+
+  // Background Wi-Fi status
   if (hasWifi() && !wifiReported) {
     if (WiFi.status() == WL_CONNECTED) {
       wifiReported = true;
       Serial.printf("[wifi] connected to \"%s\", IP %s, RSSI %d\n",
                     wifiSsid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      if (cloudConfigured()) mqttStart();
+      else Serial.println("[mqtt] MQTT_PASS is empty in secrets.h - cloud disabled");
     } else if (poweredOn && !bootFallbackDone && millis() - wifiStartedAt > WIFI_BOOT_WAIT_MS) {
       bootFallbackDone = true;          // only once, right after the switch is turned on
       Serial.println("[wifi] saved network not reachable -> setup");
