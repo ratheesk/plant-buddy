@@ -38,16 +38,22 @@ export class PlantBle {
 
   constructor(private plantId: string, private ev: BleEvents) {}
 
-  /** Must be called from a tap (browser rule): shows Chrome's device picker for this plant only. */
-  async pick(): Promise<void> {
-    const name = `PlantBuddy-${this.plantId.slice(3)}`;
-    this.device = await navigator.bluetooth.requestDevice({
-      filters: [{ name }],
+  /** Called directly from a tap. New plants are discovered by their advertised name. */
+  static pick(id?: string): Promise<BluetoothDevice> {
+    return navigator.bluetooth.requestDevice({
+      filters: [id ? { name: `PlantBuddy-${id.slice(3)}` } : { namePrefix: "PlantBuddy-" }],
       optionalServices: [SVC],
     });
-    this.device.addEventListener("gattserverdisconnected", () => this.lost());
-    this.wanted = true;
+  }
+
+  private onLost = () => this.lost();
+
+  async connect(device: BluetoothDevice): Promise<void> {
+    if (!device.gatt) throw new Error("Bluetooth services unavailable on this device.");
+    this.device = device;
+    device.addEventListener("gattserverdisconnected", this.onLost);
     await this.link();
+    this.wanted = true;
   }
 
   private async link(): Promise<void> {
@@ -59,7 +65,7 @@ export class PlantBle {
     const id = new TextDecoder().decode(await (await svc.getCharacteristic(INFO)).readValue()).trim();
     if (id !== this.plantId) {
       server.disconnect();
-      throw new Error(`That device is ${id.slice(0, 12)}, not ${this.plantId}.`);
+      throw new Error("The selected Buddy's device ID does not match its Bluetooth name.");
     }
 
     const st = await svc.getCharacteristic(STATE);
@@ -68,7 +74,8 @@ export class PlantBle {
     });
     await st.startNotifications();
     const first = await st.readValue();
-    if (first.byteLength >= 8) this.ev.onState(parseState(first));
+    if (first.byteLength < 8) throw new Error("Invalid Plant Buddy state.");
+    this.ev.onState(parseState(first));
 
     this.linked = true;
     this.ev.onLink(true);
@@ -92,6 +99,7 @@ export class PlantBle {
   disconnect() {
     this.wanted = false;
     clearTimeout(this.retry);
+    this.device?.removeEventListener("gattserverdisconnected", this.onLost);
     this.device?.gatt?.disconnect();
     this.linked = false;
   }

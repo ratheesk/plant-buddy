@@ -10,7 +10,7 @@ import {
 } from "./buddy";
 
 // ---------- Types ----------
-type Plant = { id: string; key: string };
+type Plant = { id: string; key?: string };
 type DeviceState = {
   on: boolean;
   index: number;
@@ -157,12 +157,12 @@ function connect() {
 }
 
 function subscribe(p: Plant) {
-  client?.subscribe(topicBase(p) + "+", { qos: 1 });
+  if (p.key) client?.subscribe(topicBase(p) + "+", { qos: 1 });
 }
 
 function onMessage(topic: string, payload: Uint8Array, packet: { retain?: boolean }) {
   const parts = topic.split("/"); // plantbuddy / ID-KEY / sub
-  const plant = plants.find((p) => `${p.id}-${p.key}` === parts[1]);
+  const plant = plants.find((p) => p.key && `${p.id}-${p.key}` === parts[1]);
   if (!plant) return;
   const l = live.get(plant.id) ?? {};
   const text = new TextDecoder().decode(payload);
@@ -214,23 +214,58 @@ function onBleState(id: string, b: BleState) {
   if (view !== "add" && view !== "settings") render();
 }
 
-async function bleConnect(id: string) {
+let choosing = false;
+async function bleConnect(expected?: string) {
+  if (choosing) return;
+  choosing = true;
   bleError = "";
-  bles.get(id)?.disconnect();
-  const link = new PlantBle(id, {
-    onState: (b) => onBleState(id, b),
-    onLink: () => render(),
-  });
-  bles.set(id, link);
+  let selected = false;
   try {
-    await link.pick();
+    const device = await PlantBle.pick(expected);
+    selected = true;
+    const suffix = /^PlantBuddy-([0-9A-F]{6})$/i.exec(device.name ?? "")?.[1];
+    if (!expected && !suffix) throw new Error("Choose a device named PlantBuddy-XXXXXX.");
+    const id = expected ?? `PB-${suffix!.toUpperCase()}`;
+    if (!bles.get(id)?.linked) {
+      bles.get(id)?.disconnect();
+      const link = new PlantBle(id, {
+        onState: (b) => onBleState(id, b),
+        onLink: (connected) => {
+          if (!connected && live.get(id)?.via === "Bluetooth") live.delete(id);
+          if (view === "plant" || view === "list") render();
+        },
+      });
+      bles.set(id, link);
+      try {
+        await link.connect(device);
+      } catch (e) {
+        link.disconnect();
+        bles.delete(id);
+        throw e;
+      }
+    }
+    if (!plants.some(p => p.id === id)) {
+      plants.push({ id });
+      savePlants();
+    }
+    if (!expected) location.hash = `#/plant/${id}`;
   } catch (e) {
     const err = e as DOMException;
-    // NotFoundError = the picker was closed without choosing a device
-    if (err.name !== "NotFoundError") bleError = err.message || "Bluetooth connection failed.";
-    if (!link.linked) bles.delete(id);
+    if (selected || err.name !== "NotFoundError") bleError = err.message || "Bluetooth connection failed.";
+  } finally {
+    choosing = false;
+    if (view === "add") {
+      const msg = document.getElementById("discover-error");
+      if (msg) msg.textContent = bleError;
+    } else render();
   }
-  render();
+}
+
+function discoverCard(): string {
+  if (!bleSupported()) return '<p class="muted small">Bluetooth is unavailable here. Use Chrome on Android or a computer, or connect via cloud.</p>';
+  return `<button type="button" class="btn" data-discover>Connect via Bluetooth</button>
+    <p class="muted small">Wake your Buddy and choose PlantBuddy-XXXXXX. No pairing key or cloud login needed.</p>
+    <div id="discover-error" class="error small" role="status">${esc(bleError)}</div>`;
 }
 
 function bleCard(p: Plant): string {
@@ -262,6 +297,7 @@ function pulse(id: string) {
 }
 
 function banner(): string {
+  if (!plants.some(p => p.key)) return "";
   if (connState === "online") return "";
   if (connState === "auth")
     return `<a class="banner warn" href="#/settings">Cloud login needed — tap to enter the app password</a>`;
@@ -294,8 +330,9 @@ function listView(): string {
   return `${header("Plant Buddy")}${banner()}
     <main>
       ${cards || `<div class="empty"><div class="orb big" style="--r:47;--g:143;--b:70"></div>
-        <p>No plants yet.</p><p class="muted">Set up your Plant Buddy's Wi-Fi, then add it here with its ID and pairing key.</p></div>`}
-      <a class="btn" href="#/add">+ Add a plant</a>
+        <p>No plants yet.</p></div>`}
+      ${discoverCard()}
+      <a class="btn ghost" href="#/add">+ Add a plant via cloud</a>
     </main>`;
 }
 
@@ -399,7 +436,7 @@ function updatePlantScreen(p: Plant, initial = false) {
     chip.className = `chip st-${status}`;
     chip.textContent = STATUS_TEXT[status] + (st && st.batt_mv >= 2500 ? ` · 🔋 ${batteryText(st.batt_mv)}` : "");
   }
-  set("hud-cloud", banner());
+  set("hud-cloud", p.key ? banner() : bles.get(p.id)?.linked ? "" : bleCard(p));
   // Only a friendly hint at the bottom; the outfit itself shows the colour.
   set(
     "hud-hint",
@@ -451,9 +488,10 @@ function renderSheet(p: Plant) {
       </div>
       <p class="muted small">Light colour: <b>${st ? COLOR_NAMES[st.index] : "–"}</b></p>
       <p class="muted small">${p.id} · firmware ${esc(st?.fw || "–")}</p>
-      <button class="btn" type="button" data-sheet="pair">Show pairing QR</button>
+      ${p.key ? '<button class="btn" type="button" data-sheet="pair">Show pairing QR</button>'
+        : `<a class="btn" href="#add=${p.id}">Enable cloud access</a>`}
       <button class="btn ghost danger" type="button" data-remove="${p.id}">Remove this plant</button>`;
-  } else if (sheet === "pair") {
+  } else if (sheet === "pair" && p.key) {
     // Match the firmware pairing link. Keep credentials in the fragment and render locally.
     const qr = qrcode(0, "M");
     qr.addData("https://ratheesk.github.io/plant-buddy/#" + new URLSearchParams({ add: p.id, key: p.key }));
@@ -516,7 +554,7 @@ function closeSheet() {
 function replaceWarning(): string {
   const id = addPrefill.id.trim().toUpperCase();
   const old = plants.find((p) => p.id === id);
-  if (!old || old.key === addPrefill.key.trim().toLowerCase()) return "";
+  if (!old?.key || old.key === addPrefill.key.trim().toLowerCase()) return "";
   return `<p class="error small">${esc(id)} is already on this phone with a different pairing key.
     Adding it again replaces the key. Only do this if you got the link from your own plant's setup page.</p>`;
 }
@@ -524,7 +562,9 @@ function replaceWarning(): string {
 function addView(): string {
   return `${header("Add a plant", true)}
     <main>
+      ${addPrefill.key ? "" : discoverCard()}
       <form class="card" id="add-form">
+        <h2>Connect via cloud</h2>
         <p class="muted">Find these on your plant's Wi-Fi setup page (tap the plant 5 times quickly to open it).</p>
         <label for="pid">Device ID</label>
         <input id="pid" name="id" placeholder="PB-E50284" autocapitalize="characters" autocomplete="off" value="${esc(addPrefill.id)}" required>
@@ -579,7 +619,7 @@ function addPlant(idRaw: string, keyRaw: string): string | null {
   if (existing) existing.key = key;
   else plants.push({ id, key });
   savePlants();
-  live.delete(id);
+  if (!bles.get(id)?.linked) live.delete(id);
   subscribe(plants.find((p) => p.id === id)!);
   return null;
 }
@@ -616,7 +656,7 @@ $app.addEventListener("submit", (e) => {
   const form = e.target as HTMLFormElement;
   e.preventDefault();
   const data = new FormData(form);
-  if (form.id === "add-form") {
+  if (form.matches("#add-form")) {
     const id = String(data.get("id") ?? "");
     const key = String(data.get("key") ?? "");
     const err = addPlant(id, key);
@@ -680,12 +720,14 @@ $app.addEventListener("click", (e) => {
     });
     return;
   }
+  if (t.closest("[data-discover]")) return void bleConnect();
   const on = t.closest<HTMLElement>("[data-ble]");
   if (on) return void bleConnect(on.dataset.ble!);
   const off = t.closest<HTMLElement>("[data-ble-off]");
   if (off) {
     bles.get(off.dataset.bleOff!)?.disconnect();
     bles.delete(off.dataset.bleOff!);
+    if (live.get(off.dataset.bleOff!)?.via === "Bluetooth") live.delete(off.dataset.bleOff!);
     return render();
   }
   const btn = t.closest<HTMLElement>("[data-remove]");
@@ -693,7 +735,7 @@ $app.addEventListener("click", (e) => {
   const id = btn.dataset.remove!;
   if (!confirm(`Remove ${plantName(plants.find((p) => p.id === id)!)} from this phone?`)) return;
   const p = plants.find((x) => x.id === id);
-  if (p) client?.unsubscribe(topicBase(p) + "+");
+  if (p?.key) client?.unsubscribe(topicBase(p) + "+");
   plants = plants.filter((x) => x.id !== id);
   bles.get(id)?.disconnect();
   bles.delete(id);

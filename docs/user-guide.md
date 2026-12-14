@@ -60,7 +60,9 @@ you this (see [cloud-setup.md](cloud-setup.md)). It is saved only on that phone.
 
 ### Add your plant
 
-Either open the **Open in the Plant Buddy app** link from the setup page, or tap **+ Add a plant** and type
+For nearby use, tap **Connect via Bluetooth** and select your awake Buddy. No pairing key or cloud password is required.
+
+For cloud access, open the **Open in the Plant Buddy app** link from the setup page, or tap **+ Add a plant via cloud** and type
 the **Device ID** and **Pairing key** from your screenshot. Nothing is added until you tap **Add plant**.
 
 The pairing key is what lets a phone see the plant, so only share it with people who should.
@@ -91,11 +93,13 @@ With one plant, the app opens straight onto its buddy.
 
 ### Bluetooth (nearby, no internet)
 
-On Android Chrome or a desktop Chrome/Edge, open ⋯ → **Bluetooth** → **Connect via Bluetooth**
+On Android Chrome or a desktop Chrome/Edge, tap **Connect via Bluetooth** on the plant list
 and pick `PlantBuddy-XXXXXX`. The plant has to be awake (touch it first). The app reconnects by
 itself while the screen stays open. Bluetooth is read-only: it shows the colour, battery and touches.
 
-iPhone browsers don't support Web Bluetooth; on iPhone the app uses the cloud only.
+For a saved Buddy, use **⋯ → Bluetooth** to reconnect. To add cloud access later, open
+**⋯ → Plant info → Enable cloud access** and enter the pairing key. If your browser
+doesn't offer Bluetooth, use the cloud option.
 
 ### Updates
 
