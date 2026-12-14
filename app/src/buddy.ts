@@ -22,7 +22,7 @@ export const OUTFITS = {
 export type Outfit = keyof typeof OUTFITS;
 export const isOutfit = (v: unknown): v is Outfit => typeof v === "string" && Object.hasOwn(OUTFITS, v);
 
-export const GLOWS = { soft: "Soft", magic: "Fireflies", off: "Off" } as const;
+export const GLOWS = { soft: "Soft", off: "Off" } as const;
 export type Glow = keyof typeof GLOWS;
 export const isGlow = (v: unknown): v is Glow => typeof v === "string" && Object.hasOwn(GLOWS, v);
 
@@ -167,20 +167,11 @@ export class Buddy {
     base();
     const glow = this.look.glow;
     if (glow !== "off") {
-      // aura in the dress colour, brighter when hopping, dimmer asleep; optional fireflies
+      // aura in the dress colour, brighter when hopping, dimmer asleep
       c.save();
       c.globalCompositeOperation = "screen";
       c.globalAlpha = (0.56 + 0.11 * b + 0.22 * jump + 0.12 * squeeze) * (1 - 0.5 * s);
       this.oval(0, 57, 220, 210, this.light(0, 57, 210, cloth(62), cloth(32), "transparent"));
-      if (glow === "magic")
-        for (let i = 0; i < 14; i++) {
-          const f = (g * 0.2 + i * 0.307) % 1;
-          const x = (i % 2 ? 1 : -1) * (115 + 57 * Math.sin(i * 37) ** 2 + 18 * Math.sin(f * 6.28 + i));
-          const y = 155 - 295 * f;
-          c.globalAlpha = Math.sin(Math.PI * f) ** 2 * (1 - 0.45 * s);
-          this.oval(x, y, 14, 14, this.light(x, y, 14, "white", cloth(53), "transparent"));
-          this.oval(x, y, 2, 2, "#fffbd3");
-        }
       c.restore();
     }
     // ground glow in the dress colour
@@ -218,19 +209,8 @@ export class Buddy {
     c.scale(1 - 0.035 * h, 1 - 0.04 * squeeze);
     this.face(Math.min(1, Math.max(blink, s * 1.45, hug * 1.4, jump * 1.5)), Math.min(1, hug + jump), s, hug);
     c.restore();
-    // leaf arms
-    for (const i of [-1, 1]) {
-      c.save();
-      c.scale(i, 1);
-      c.translate(54 + 28 * h, -121 + 29 * h - 22 * Math.sin(Math.PI * h) - 4 * squeeze);
-      c.rotate(0.81 + 2.65 * h - 1.02 * jump + 0.06 * b + 0.17 * land + i * 0.06 * h);
-      c.scale(1 - 0.035 * h - 0.33 * Math.sin(Math.PI * h), 1 + 0.21 * h);
-      c.shadowColor = "#23472244";
-      c.shadowBlur = 8;
-      c.shadowOffsetY = 6;
-      this.leaf();
-      c.restore();
-    }
+    // leaf hands
+    for (const side of [-1, 1]) this.leafHand(side, h, jump, land, b, squeeze, nuzzle, g);
     // collar in the outfit colour (hidden while curled up)
     c.save();
     c.translate(0, -115 + 25 * h);
@@ -439,6 +419,49 @@ export class Buddy {
       }
       this.oval(0, 34, 9, 9, cloth(42));
     }
+    c.restore();
+  }
+
+  // Mitten-like leaf hands: the shoulder stays on the dress while the soft tip
+  // folds over the chest in a cuddle and opens wide on a jump.
+  private leafHand(side: number, h: number, jump: number, land: number, breath: number, squeeze: number, nuzzle: number, g: number) {
+    const c = this.c;
+    const fold = Math.sin(Math.PI * h);
+    const sway = Math.sin(1.2 * Math.PI * g + side * 0.55);
+    const reach = 1 - 0.28 * fold + 0.04 * jump;
+    const curl = 6 + 9 * h + 5 * squeeze - 12 * jump + 2 * sway;
+    c.save();
+    c.scale(side, 1);
+    c.translate(55 + 20 * h, -119 + 23 * h - 8 * fold - 4 * squeeze);
+    c.rotate(0.98 + 2.13 * h - 1.57 * jump + 0.12 * land + 0.05 * breath + 0.04 * sway + side * (0.12 * h + 0.05 * nuzzle));
+    c.scale(reach, 1 + 0.11 * h);
+    const hand = new Path2D();
+    hand.moveTo(-5, 0);
+    hand.bezierCurveTo(3, -18, 31, -26, 53, -19);
+    hand.bezierCurveTo(68, -31, 83, -22, 78, -10);
+    hand.bezierCurveTo(100, -11, 101, 10 + curl, 80, 14 + curl);
+    hand.bezierCurveTo(66, 17 + curl, 53, 15, 42, 14);
+    hand.bezierCurveTo(23, 15, 3, 12, -5, 0);
+    hand.closePath();
+    c.shadowColor = "#1c431f55";
+    c.shadowBlur = 9;
+    c.shadowOffsetY = 5;
+    c.fillStyle = this.grad(c.createLinearGradient(35, -25, 27, 22), "#d4f770", "#95d43a", "#63ad29", "#388326");
+    c.fill(hand);
+    c.shadowColor = "transparent";
+    c.clip(hand);
+    this.oval(78, curl, 30, 30, this.light(78, curl, 30, "#d3f96b", "#a5e34388", "#abeb4400"));
+    c.strokeStyle = "#edffaf77";
+    c.lineWidth = 3;
+    c.stroke(hand);
+    c.lineCap = "round";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(2, 0);
+    c.quadraticCurveTo(43, -9, 75, curl);
+    c.stroke();
+    c.stroke(new Path2D("M22 -2 Q30 -12 39 -14 M33 -2 Q42 7 50 8"));
+    this.oval(83, curl - 4, 4, 2.5, "#f5ffcd9c");
     c.restore();
   }
 
