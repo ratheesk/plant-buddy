@@ -20,3 +20,6 @@ dist/
 # Secrets (broker credentials etc.)
 secrets.h
 .env
+
+# PWA local secrets
+app/.env.local

@@ -26,7 +26,13 @@
  *   touch             {"index":2,"rgb":[...]}  - one per touch
  *   status (retained) online | asleep | offline (offline = broker's last will)
  *
- * Phases 1+2 of docs/PWA_PLAN.md. OTA (phase 4) comes next.
+ * Bluetooth LE (read-only, for the PWA's "Connect via Bluetooth"), name PlantBuddy-XXXXXX:
+ *   service 8e7a0001-6c1d-4f3b-9a5e-706c62756479
+ *   state   8e7a0002-...  read+notify, 8 bytes: on, index, r, g, b, batt_mv lo, batt_mv hi, touch counter
+ *   id      8e7a0003-...  read, plain text "PB-XXXXXX" (kept under 20 bytes: one packet, no
+ *                         "long read" - core 4.0.0's BLE library mixes up long reads between characteristics)
+ *
+ * Phases 1+2 of docs/PWA_PLAN.md plus Bluetooth. OTA (phase 4) comes next.
  */
 
 #include <Arduino.h>
@@ -41,6 +47,7 @@
 #include "esp_system.h"
 #include "mqtt_client.h"     // ESP-IDF MQTT client, built into the ESP32 core
 #include "esp_crt_bundle.h"  // trusted root certificates for TLS
+#include <BLE.h>              // Bluetooth LE (NimBLE), built into the ESP32 core
 #include "setup_page.h"
 
 #if __has_include("secrets.h")
@@ -49,7 +56,7 @@
 #error "Copy secrets.example.h to secrets.h and paste the EMQX device password into it"
 #endif
 
-#define FW_VERSION "1.2.0"
+#define FW_VERSION "1.3.0"
 
 // ---------- Pins ----------
 constexpr uint8_t PIN_TOUCH = 3;   // TTP223 I/O (must be GPIO0-5 for deep-sleep wake)
@@ -222,6 +229,7 @@ void goToSleep() {
   waitForRelease();  // otherwise the held touch wakes us instantly
 
   announceSleep();
+  bleStop();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
 
@@ -337,6 +345,61 @@ void announceSleep() {
   esp_mqtt_client_disconnect(mqtt);     // clean disconnect -> broker does NOT send "offline"
   delay(50);
   mqttStop();
+}
+
+// ---------- Bluetooth LE (local, read-only) ----------
+static const BLEUUID PB_SVC  ("8e7a0001-6c1d-4f3b-9a5e-706c62756479");
+static const BLEUUID PB_STATE("8e7a0002-6c1d-4f3b-9a5e-706c62756479");
+static const BLEUUID PB_INFO ("8e7a0003-6c1d-4f3b-9a5e-706c62756479");
+BLECharacteristic bleState, bleInfo;
+bool    bleOn = false;
+uint8_t touchSeq = 0;   // goes up by one per touch, so the app can animate each touch
+
+void bleSetInfo() {
+  if (bleOn) bleInfo.setValue(deviceId);   // "PB-XXXXXX", 9 bytes
+}
+
+void bleSetState(bool on, bool notify) {
+  if (!bleOn) return;
+  Color c = PALETTE[colorIndex];
+  uint16_t mv = batteryMilliVolts();
+  uint8_t v[8] = {(uint8_t)on, colorIndex, c.r, c.g, c.b, (uint8_t)(mv & 0xFF), (uint8_t)(mv >> 8), touchSeq};
+  bleState.setValue(v, sizeof(v));
+  if (notify && bleState.getSubscribedCount() > 0) bleState.notify();
+}
+
+void bleStart() {
+  BTStatus st = BLE.begin("PlantBuddy-" + hexId);
+  if (!st) { Serial.printf("[ble] start failed: %s\n", st.toString()); return; }
+  BLEServer srv = BLE.createServer();
+  srv.onConnect([](BLEServer, const BLEConnInfo& c) {
+    Serial.printf("[ble] phone connected (MTU %d)\n", c.getMTU());
+    BLE.startAdvertising();   // keep advertising: up to 3 phones/computers can watch at once
+  });
+  srv.onDisconnect([](BLEServer, const BLEConnInfo&, uint8_t) {
+    Serial.println("[ble] phone disconnected");
+    BLE.startAdvertising();
+  });
+  BLEService svc = srv.createService(PB_SVC);
+  bleState = svc.createCharacteristic(PB_STATE, BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+  bleInfo  = svc.createCharacteristic(PB_INFO,  BLEProperty::Read, BLEPermission::ReadOpen);
+  bleOn = true;
+  bleSetInfo();
+  bleSetState(true, false);
+  srv.start();
+  BLEAdvertising adv = BLE.getAdvertising();
+  adv.addServiceUUID(PB_SVC);
+  adv.setScanResponse(true);     // name goes in the scan response, the 128-bit UUID in the advert
+  adv.start();
+  Serial.printf("[ble] advertising as PlantBuddy-%s\n", hexId.c_str());
+}
+
+void bleStop() {
+  if (!bleOn) return;
+  bleSetState(false, true);       // tell a connected phone "off" before we go
+  delay(80);
+  BLE.end();
+  bleOn = false;
 }
 
 // ---------- Normal Wi-Fi (background, never blocks the light) ----------
@@ -529,6 +592,8 @@ void leaveSetup(const char* why) {
   }
   colorIndex = setupReturnIndex;
   fadeTo(PALETTE[colorIndex], 400);
+  bleSetInfo();                         // plant name may have changed
+  bleSetState(true, true);
   lastActivity = millis();
 }
 
@@ -629,10 +694,12 @@ void setup() {
 
   if (poweredOn && !hasWifi()) {        // first time: go straight to setup
     enterSetup(colorIndex);
+    bleStart();
     return;
   }
 
   fadeTo(PALETTE[colorIndex], 400);
+  bleStart();
   startWifiBackground();
   lastActivity = millis();
 }
@@ -663,6 +730,8 @@ void loop() {
 
     colorIndex = (colorIndex + 1) % PALETTE_SIZE;
     fadeTo(PALETTE[colorIndex], 150);
+    touchSeq++;
+    bleSetState(true, true);
     publishTouch();
     lastActivity = millis();
   }
