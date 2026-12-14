@@ -1,4 +1,5 @@
 import "./style.css";
+import qrcode from "qrcode-generator";
 import mqtt, { type MqttClient } from "mqtt";
 import { BUILD_ID, checkNow } from "./updates";
 import { COLOR_NAMES, MQTT_URL, MQTT_USER } from "./config";
@@ -301,7 +302,7 @@ function listView(): string {
 // ---------- Plant screen: the animated buddy (Talking Tom style) ----------
 let buddy: Buddy | null = null;
 let mountedId = "";
-let sheet: "" | "wardrobe" | "info" | "ble" = "";
+let sheet: "" | "wardrobe" | "info" | "ble" | "pair" = "";
 let fabOpen = false;
 let hint = "";
 let hintTimer = 0;
@@ -450,7 +451,19 @@ function renderSheet(p: Plant) {
       </div>
       <p class="muted small">Light colour: <b>${st ? COLOR_NAMES[st.index] : "–"}</b></p>
       <p class="muted small">${p.id} · firmware ${esc(st?.fw || "–")}</p>
+      <button class="btn" type="button" data-sheet="pair">Show pairing QR</button>
       <button class="btn ghost danger" type="button" data-remove="${p.id}">Remove this plant</button>`;
+  } else if (sheet === "pair") {
+    // Match the firmware pairing link. Keep credentials in the fragment and render locally.
+    const qr = qrcode(0, "M");
+    qr.addData("https://ratheesk.github.io/plant-buddy/#" + new URLSearchParams({ add: p.id, key: p.key }));
+    qr.make();
+    const image = qr.createDataURL(12, 48);
+    el.innerHTML = `${sheetHead("Pair another phone")}
+      <p>Scan with the other phone’s camera, then tap <b>Add plant</b>.</p>
+      <img src="${image}" alt="Pairing QR for ${esc(p.id)}" style="display:block;width:min(100%,300px);margin:auto">
+      <p class="muted small">Keep this code private. It includes the pairing key for ${esc(p.id)}.</p>
+      <a class="btn" href="${image}" download="${esc(p.id)}-pairing.gif">Save pairing QR</a>`;
   } else if (sheet === "ble") {
     el.innerHTML = `${sheetHead("Bluetooth")}
       <p class="muted small">Connect straight to the plant when you're nearby. No internet needed.</p>
@@ -494,6 +507,7 @@ function openSheet(name: typeof sheet) {
 }
 
 function closeSheet() {
+  if (sheet === "pair") document.getElementById("sheet")?.replaceChildren();
   sheet = "";
   const wrap = document.getElementById("sheet-wrap");
   if (wrap) wrap.hidden = true;

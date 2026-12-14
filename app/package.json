@@ -15,6 +15,7 @@
     "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
-    "mqtt": "^5.17.0"
+    "mqtt": "^5.17.0",
+    "qrcode-generator": "^2.0.4"
   }
 }

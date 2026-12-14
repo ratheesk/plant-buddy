@@ -65,6 +65,13 @@ the **Device ID** and **Pairing key** from your screenshot. Nothing is added unt
 
 The pairing key is what lets a phone see the plant, so only share it with people who should.
 
+### Pair another phone with a QR code
+
+On a paired phone, open your Buddy and choose **⋯ → Plant info → Show pairing QR**.
+Scan the code with the other phone's camera, open the link and tap **Add plant**.
+For cloud access, enter the app password separately in **Settings** on the new phone.
+**Save pairing QR** lets you print the code. Keep it private because it contains the pairing key.
+
 ### The buddy screen
 
 With one plant, the app opens straight onto its buddy.
