@@ -171,7 +171,10 @@ export class Buddy {
       c.save();
       c.globalCompositeOperation = "screen";
       c.globalAlpha = (0.56 + 0.11 * b + 0.22 * jump + 0.12 * squeeze) * (1 - 0.5 * s);
-      this.oval(0, 57, 220, 210, this.light(0, 57, 210, cloth(62), cloth(32), "transparent"));
+      // The canvas ends at y=206 in Buddy coordinates. Fade fully before the edge.
+      const centreY = 8 - 30 * jump;
+      const radius = 190;
+      this.oval(0, centreY, radius, radius, this.light(0, centreY, radius, cloth(62), cloth(32), "transparent"));
       c.restore();
     }
     // ground glow in the dress colour
