@@ -339,7 +339,7 @@ function plantScreen(p: Plant): string {
       <a class="round" href="#/settings" aria-label="Settings" title="Settings">⚙️</a>
     </div>
     <div id="hud-cloud"></div>
-    <div class="hud-bottom"><p id="hud-caption" class="caption"></p><p id="hud-hint" class="muted"></p></div>
+    <div class="hud-bottom"><p id="hud-hint"></p></div>
     <div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
   </div>`;
 }
@@ -388,7 +388,6 @@ function updatePlantScreen(p: Plant, initial = false) {
   const st = l.state;
   const status = statusOf(p);
   const lit = isLit(p);
-  const colour = st ? COLOR_NAMES[st.index] : "";
   const set = (id: string, html: string) => {
     const el = document.getElementById(id);
     if (el && el.innerHTML !== html) el.innerHTML = html;
@@ -400,10 +399,21 @@ function updatePlantScreen(p: Plant, initial = false) {
     chip.textContent = STATUS_TEXT[status] + (st && st.batt_mv >= 2500 ? ` · 🔋 ${batteryText(st.batt_mv)}` : "");
   }
   set("hud-cloud", banner());
-  set("hud-caption", esc(!st ? "Waiting for your plant…" : lit ? colour : `${STATUS_TEXT[status]} · ${colour.toLowerCase()}`));
+  // Only a friendly hint at the bottom; the outfit itself shows the colour.
   set(
     "hud-hint",
-    esc(hint || (lit ? "Touch the plant to change my dress" : status === "asleep" ? "Touch the plant to wake me up" : status === "offline" ? "Your plant is offline" : "")),
+    esc(
+      hint ||
+        (!st
+          ? "Waiting for your plant…"
+          : lit
+            ? "Touch the plant to change my dress"
+            : status === "asleep"
+              ? "Touch the plant to wake me up"
+              : status === "offline"
+                ? "Your plant is offline"
+                : ""),
+    ),
   );
   document.getElementById("fab-list")?.classList.toggle("open", fabOpen);
   document.querySelector("[data-fab]")?.setAttribute("aria-expanded", String(fabOpen));

@@ -2,14 +2,20 @@
 
 **Touch your plant and the lamp under it changes colour. Your phone shows it live, as an animated little buddy.**
 
+<p align="center">
+  <img src="docs/images/plant-buddy-demo.gif" width="300" alt="Demo: each touch on the plant makes the buddy hop into a new outfit colour; a new look from the wardrobe; falling asleep and waking up">
+</p>
+
 Plant Buddy is a battery-powered lamp that sits under a glass vase. A thin wire runs from
 a touch sensor to the plant, so the whole plant becomes the button. An ESP32-C3 lights
 an RGB LED, reports every touch to the cloud over Wi-Fi (or straight to a nearby phone
 over Bluetooth), and the Plant Buddy web app turns that into a character whose outfit
 follows the lamp's colour and who falls asleep when the lamp does.
 
+## Screenshots
+
 <p align="center">
-  <img src="docs/images/app-buddy-asleep.jpg" width="240" alt="The buddy asleep in an orange outfit">
+  <img src="docs/images/app-buddy-asleep.jpg" width="240" alt="The buddy asleep">
   <img src="docs/images/app-menu.jpg" width="240" alt="Game-style icon menu">
   <img src="docs/images/app-wardrobe.jpg" width="240" alt="Wardrobe with outfits and hairstyles">
 </p>
@@ -31,17 +37,7 @@ follows the lamp's colour and who falls asleep when the lamp does.
 
 ## How it works
 
-```
-  plant ── touch wire ── TTP223 ──► ESP32-C3 ──► RGB LED
-                                      │   │
-                         Wi-Fi + TLS  │   │  Bluetooth LE (nearby)
-                                      ▼   ▼
-                         EMQX Cloud MQTT   phone
-                                      │
-                         secure WebSocket
-                                      ▼
-                     Plant Buddy app (PWA on GitHub Pages)
-```
+![A touch travels through the plant wire and TTP223 sensor to the ESP32-C3, which changes the RGB LED colour and updates the phone app via EMQX Cloud or nearby Bluetooth LE.](docs/images/how-it-works.svg)
 
 Details: [docs/architecture.md](docs/architecture.md).
 
