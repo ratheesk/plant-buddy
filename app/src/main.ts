@@ -328,9 +328,9 @@ function listView(): string {
     })
     .join("");
   return `${header("Plant Buddy")}${banner()}
-    <main>
-      ${cards || `<div class="empty"><div class="orb big" style="--r:47;--g:143;--b:70"></div>
-        <p>No plants yet.</p></div>`}
+    <main class="${cards ? "" : "welcome"}">
+      ${cards || `<div class="empty"><canvas width="600" height="600" id="welcome-buddy" aria-hidden="true"></canvas>
+        <h2>Connect your first Buddy</h2></div>`}
       ${discoverCard()}
       <a class="btn ghost" href="#/add">+ Add a plant via cloud</a>
     </main>`;
@@ -607,6 +607,8 @@ function render() {
   }
   unmountPlant();
   $app.innerHTML = view === "add" ? addView() : view === "settings" ? settingsView() : listView();
+  const preview = document.querySelector<HTMLCanvasElement>("#welcome-buddy");
+  if (preview) new Buddy(preview, DEFAULT_LOOK).still();
 }
 
 // ---------- Routing ----------
