@@ -231,7 +231,13 @@ async function bleConnect(expected?: string) {
       const link = new PlantBle(id, {
         onState: (b) => onBleState(id, b),
         onLink: (connected) => {
-          if (!connected && live.get(id)?.via === "Bluetooth") live.delete(id);
+          const last = live.get(id);
+          if (!connected && last?.via === "Bluetooth") {
+            // Deep sleep shuts down the radio just after the final off notification.
+            // Keep the dress and confirmed sleep state. A lost signal alone is ambiguous.
+            last.live = false;
+            if (last.status !== "asleep") last.status = undefined;
+          }
           if (view === "plant" || view === "list") render();
         },
       });
@@ -276,7 +282,9 @@ function bleCard(p: Plant): string {
     return `<div class="card ble-row"><span>🔵 Connected by Bluetooth</span>
       <button class="link" data-ble-off="${p.id}">Disconnect</button></div>`;
   if (link)
-    return `<div class="card ble-row"><span class="muted">Bluetooth: waiting for the plant… (touch it to wake it)</span>
+    return `<div class="card ble-row"><span class="muted">${statusOf(p) === "asleep"
+      ? "Bluetooth will reconnect when Buddy wakes."
+      : "Bluetooth: waiting for the plant… (touch it to wake it)"}</span>
       <button class="link" data-ble-off="${p.id}">Stop</button></div>`;
   return `<button class="btn ghost" data-ble="${p.id}">Connect via Bluetooth</button>
     ${bleError ? `<p class="error small">${esc(bleError)}</p>` : ""}`;
@@ -406,7 +414,8 @@ function applyBuddy(p: Plant, initial: boolean) {
   const st = l?.state;
   const dress = st ? dressFromRgb(st.rgb) : DEFAULT_DRESS;
   const awake = !!st?.on && l?.status === "online";
-  const sleeping = !!st && !awake;
+  const link = bles.get(p.id);
+  const sleeping = l?.status === "asleep" || (!!st && !awake) || (!st && link && !link.linked);
   if (sleeping) {
     buddy.setDress(dress, false);
     buddy.sleep();
@@ -442,12 +451,12 @@ function updatePlantScreen(p: Plant, initial = false) {
     "hud-hint",
     esc(
       hint ||
-        (!st
-          ? "Waiting for your plant…"
-          : lit
-            ? "Touch the plant to change my dress"
-            : status === "asleep"
-              ? "Touch the plant to wake me up"
+        (status === "asleep"
+          ? "Touch the plant to wake me up"
+          : !st || status === "unknown"
+            ? "Waiting for your plant…"
+            : lit
+              ? "Touch the plant to change my dress"
               : status === "offline"
                 ? "Your plant is offline"
                 : ""),
@@ -709,7 +718,8 @@ $app.addEventListener("click", (e) => {
       fabOpen = false;
       return render();
     }
-    if (buddy.asleep) showHint("Shh… I'm sleeping. Touch the real plant to wake me 🌙");
+    if (buddy.asleep && !live.get(mountedId)?.status) showHint("Waiting for Buddy. Try touching the plant.");
+    else if (buddy.asleep) showHint("Shh… I'm sleeping. Touch the real plant to wake me 🌙");
     else buddy.huddle();
     return;
   }
