@@ -2,6 +2,8 @@
 // Its dress takes the real plant's LED colour, and it sleeps / wakes / hops with
 // the plant. Everything is drawn on a 600x600 design grid, scaled to the canvas.
 
+import { pose, ReactionBag } from "./reactions";
+
 export const HAIR_STYLES = {
   fringe: "Leafy fringe",
   single: "Single leaf",
@@ -58,6 +60,8 @@ export class Buddy {
   private c: CanvasRenderingContext2D;
   private k: number; // canvas px per design unit
   private mode: Mode = "idle";
+  private readonly bag = new ReactionBag();
+  private reaction: Parameters<typeof pose>[0] = "cuddle";
   private epoch = performance.now();
   private from: Dress = DEFAULT_DRESS;
   private to: Dress = DEFAULT_DRESS;
@@ -82,13 +86,13 @@ export class Buddy {
     this.epoch = performance.now();
   }
 
-  /** New dress colour. animate = the plant was just touched: hop + sparkles while it changes. */
+  /** A live colour change starts a reaction and transitions to the new dress. */
   setDress(d: Dress, animate: boolean) {
     if (sameDress(d, this.to)) return;
     if (animate && this.mode !== "sleep") {
       this.from = this.to;
       this.to = d;
-      this.set("change");
+      this.startReaction();
     } else {
       this.from = this.to = d;
     }
@@ -104,7 +108,16 @@ export class Buddy {
     if (this.mode === "sleep") this.set("wake");
   }
 
-  /** Tapped in the app. */
+  react() {
+    if (this.mode === "idle") this.startReaction();
+  }
+
+  private startReaction() {
+    this.reaction = this.bag.next();
+    this.set("change");
+  }
+
+  /** Wardrobe preview. */
   huddle() {
     if (this.mode === "idle") this.set("huddle");
   }
@@ -113,7 +126,7 @@ export class Buddy {
     const loop = (now: number) => {
       const t = (now - this.epoch) / 1000;
       // finished one-shot animations settle back to idle
-      if ((this.mode === "change" && t > 3) || (this.mode === "huddle" && t > 2.2) || (this.mode === "wake" && t > 3.2)) {
+      if ((this.mode === "change" && t > 2.6) || (this.mode === "huddle" && t > 2.2) || (this.mode === "wake" && t > 3.2)) {
         this.from = this.to;
         this.set("idle");
       }
@@ -142,12 +155,13 @@ export class Buddy {
     const active = mode === "change" || mode === "huddle";
     const wave = (a: number, b: number) => (active ? ramp(a, b) : 0);
     const change = mode === "change" ? wave(0.42, 1.18) : 0;
-    const hug = wave(0, 0.55) - wave(1.48, 1.95);
-    const squeeze = wave(0.44, 0.73) - wave(0.73, 1) + wave(1, 1.27) - wave(1.27, 1.63);
+    const reaction = mode === "change" ? this.reaction : "cuddle";
+    const move = pose(reaction, active ? t : 0);
+    const hug = move.hug;
+    const squeeze = hug * (wave(0.44, 0.73) - wave(0.73, 1) + wave(1, 1.27) - wave(1.27, 1.63));
     const nuzzle = hug * Math.sin((t - 0.35) * 5);
-    const flight = mode === "huddle" ? 0 : wave(1.57, 2.42);
-    const jump = 4 * flight * (1 - flight);
-    const land = mode === "huddle" ? 0 : wave(2.25, 2.48) - wave(2.48, 2.82);
+    const jump = move.lift;
+    const land = move.squat;
     const h = s + hug;
     const b = Math.sin(g * Math.PI * 0.8);
     const bt = g % 4.6;
@@ -179,12 +193,12 @@ export class Buddy {
     }
     // ground glow in the dress colour
     c.save();
-    c.translate(0, 141);
+    c.translate(move.x, 141);
     c.scale(1 - 0.14 * jump, 0.18);
     c.globalAlpha = glow === "off" ? 0.12 : 0.68 - 0.32 * jump;
     this.oval(0, 0, 150, 150, this.light(0, 0, 150, cloth(40), "#071912aa", "#07191200"));
     c.restore();
-    c.translate(0, 138 - jump * 38);
+    c.translate(move.x, 138 - jump * 38);
     c.scale(
       1 + 0.06 * h + 0.055 * land + 0.02 * squeeze,
       1 - 0.21 * h + 0.021 * b + 0.02 * jump - 0.065 * land - 0.035 * squeeze,
@@ -192,31 +206,32 @@ export class Buddy {
     // feet
     for (const i of [-1, 1]) {
       c.save();
-      c.translate(i * (26 - 10 * h), -16 - 6 * h);
+      c.translate(i * (26 - 10 * h + 10 * move.kick * i), -16 - 6 * h - 14 * Math.max(0, i * move.kick));
       c.rotate(-i * (0.1 + 0.4 * jump + 0.4 * h));
       this.oval(0, 0, 15, 21, this.light(-3, 9, 27, "#cce955", "#82bb27", "#427521"));
       c.restore();
     }
     // outfit
-    const settle = mode === "change" ? wave(2.35, 2.57) - wave(2.57, 2.87) : 0;
+    const settle = mode === "change" ? wave(2.08, 2.3) - wave(2.3, 2.58) : 0;
     if (this.look.outfit === "petal") this.petalDress(cloth, change, h, jump, land, b, nuzzle, squeeze, settle);
     else this.costume(cloth, h, jump, land, b, nuzzle, settle, g);
     // head, hair, face
     c.save();
     c.translate(5 * nuzzle, -192 + 23 * h + 3 * squeeze);
-    c.rotate(0.16 * s + 0.027 * b + 0.08 * jump + 0.13 * nuzzle);
-    const turn = 5 * nuzzle + 3 * s;
+    c.rotate(move.tilt + 0.16 * s + 0.027 * b + 0.08 * jump + 0.13 * nuzzle);
+    const turn = move.turn + 5 * nuzzle + 3 * s;
     this.head(h, squeeze, jump, turn);
     this.drawHair(g, s, hug, jump, land);
     c.translate(turn, -3 * h - 3 * squeeze + 2 * jump);
     c.scale(1 - 0.035 * h, 1 - 0.04 * squeeze);
-    this.face(Math.min(1, Math.max(blink, s * 1.45, hug * 1.4, jump * 1.5)), Math.min(1, hug + jump), s, hug);
+    this.face(Math.min(1, Math.max(blink, s * 1.45, hug * 1.4, jump * 2.5, move.smile)),
+      Math.min(1, hug + jump + move.smile + move.wink), s, hug, move.wink, move.kiss);
     c.restore();
     // leaf hands
     const greeting = mode === "wake" ? ramp(0.85, 1.3) - ramp(2.63, 3.18) : 0;
     for (const side of [-1, 1]) {
       const wag = greeting * (1.48 + 0.37 * Math.sin(12 * (t - 1.3) + side * 0.45));
-      this.leafHand(side, h, jump, land, b, squeeze, nuzzle, g, wag);
+      this.leafHand(side, h, jump, land, b, squeeze, nuzzle, g, wag + move.arms + side * move.alternate);
     }
     // collar in the outfit colour (hidden while curled up)
     c.save();
@@ -271,7 +286,17 @@ export class Buddy {
     }
     c.globalAlpha = 1;
     // Two little flurries, one for each squeeze. Keep the centre clear for the smile.
-    if (active) for (let i = 0; i < 12; i++) {
+    if (active && reaction === "kiss") {
+      const f = ramp(.91, 2.2);
+      c.save();
+      c.translate(11 + 120 * f, -21 - 128 * f);
+      c.globalAlpha = ramp(.91, 1.15) - ramp(1.72, 2.2);
+      c.scale(.6 + f * 1.55, .6 + f * 1.55);
+      this.path("M0 10 C-24 -6 -8 -18 0 -8 C8 -18 24 -6 0 10", "#ff789d");
+      this.oval(-6, -6, 2, 2, "#fff1e2");
+      c.restore();
+    }
+    if (active && ["cuddle","shy","wink","sway"].includes(reaction)) for (let i = 0; i < 12; i++) {
       const side = i % 2 ? -1 : 1;
       const lane = Math.floor(i / 2) % 3;
       const start = 0.28 + (i % 6) * 0.061 + (i >= 6 ? 0.54 : 0);
@@ -294,7 +319,7 @@ export class Buddy {
       c.restore();
     }
     // sparkles while the dress changes
-    if (mode === "change")
+    if (mode === "change" && (!sameDress(from, to) || reaction === "twinkle"))
       for (let i = 0; i < 9; i++) {
         const a = (i * Math.PI * 2) / 9 + 0.25 * jump;
         c.save();
@@ -620,10 +645,11 @@ export class Buddy {
     c.restore();
   }
 
-  private face(closed: number, joy: number, s: number, hug: number) {
+  private face(blink: number, joy: number, s: number, hug: number, wink: number, kiss: number) {
     const c = this.c;
     for (const i of [-1, 1]) {
       c.save();
+      const closed = i === 1 ? Math.max(blink, wink) : blink;
       c.translate(i * 39, 14);
       this.oval(i * 16, 18, 24, 15, this.light(i * 16, 18, 22, "#ff886dcc", "#ff98775c", "#ff917300"));
       c.globalAlpha = hug;
@@ -651,7 +677,7 @@ export class Buddy {
     }
     c.save();
     c.translate(0, 27);
-    c.scale(1 - 0.65 * s, 1 - 0.48 * s + 0.22 * joy);
+    c.scale(1 - 0.65 * s - 0.65 * kiss, 1 - 0.48 * s + 0.22 * joy);
     c.globalAlpha = 1 - hug;
     this.path("M-10 -3 Q0 0 10 -3 C11 12 -10 12 -10 -3", "#64352b");
     this.path("M-7 4 Q0 -1 7 4 Q0 12 -7 4", "#ff9181");

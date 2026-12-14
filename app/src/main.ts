@@ -422,8 +422,8 @@ function applyBuddy(p: Plant, initial: boolean) {
     buddy.wake();
   } else {
     const changed = !sameDress(dress, buddy.dress);
-    buddy.setDress(dress, !initial); // a touch on the plant: hop + sparkles into the new colour
-    if (!changed && !initial && touched.has(p.id)) buddy.huddle();
+    buddy.setDress(dress, !initial);
+    if (!changed && !initial && touched.has(p.id)) buddy.react();
   }
   touched.delete(p.id);
 }
@@ -719,7 +719,7 @@ $app.addEventListener("click", (e) => {
     }
     if (buddy.asleep && !live.get(mountedId)?.status) showHint("Waiting for Buddy. Try touching the plant.");
     else if (buddy.asleep) showHint("Shh… I'm sleeping. Touch the real plant to wake me 🌙");
-    else buddy.huddle();
+    else buddy.react();
     return;
   }
   if (t.closest("[data-check-update]")) {
