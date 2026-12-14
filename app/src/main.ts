@@ -3,6 +3,10 @@ import mqtt, { type MqttClient } from "mqtt";
 import { BUILD_ID, checkNow } from "./updates";
 import { COLOR_NAMES, MQTT_URL, MQTT_USER } from "./config";
 import { PlantBle, bleSupported, type BleState } from "./ble";
+import {
+  Buddy, DEFAULT_DRESS, DEFAULT_LOOK, GLOWS, HAIR_STYLES, OUTFITS, dressFromRgb, isGlow, isHairStyle, isOutfit, sameDress,
+  type Look,
+} from "./buddy";
 
 // ---------- Types ----------
 type Plant = { id: string; key: string };
@@ -246,15 +250,14 @@ function bleCard(p: Plant): string {
 type View = "list" | "plant" | "add" | "settings";
 let view: View = "list";
 let currentId = "";
-let pulseId = "";
+const touched = new Set<string>(); // plants touched since the buddy last reacted
 let addError = "";
 let addPrefill = { id: "", key: "" };
 let keepPrefill = false;
 let updateMsg = "";
 
 function pulse(id: string) {
-  pulseId = id;
-  setTimeout(() => (pulseId = pulseId === id ? "" : pulseId), 900);
+  touched.add(id);
 }
 
 function banner(): string {
@@ -295,36 +298,195 @@ function listView(): string {
     </main>`;
 }
 
-function plantView(): string {
-  const p = plants.find((x) => x.id === currentId);
-  if (!p) return listView();
+// ---------- Plant screen: the animated buddy (Talking Tom style) ----------
+let buddy: Buddy | null = null;
+let mountedId = "";
+let sheet: "" | "wardrobe" | "info" | "ble" = "";
+let fabOpen = false;
+let hint = "";
+let hintTimer = 0;
+
+const BT_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+// Wardrobe (outfit, hairstyle, glow) is saved per plant on this phone.
+const lookKey = (id: string) => `pb_look_${id}`;
+function lookOf(id: string): Look {
+  let v: Record<string, unknown> = {};
+  try {
+    v = JSON.parse(localStorage.getItem(lookKey(id)) ?? "{}") ?? {};
+  } catch {
+    /* corrupt value: fall back to the defaults */
+  }
+  return {
+    hair: isHairStyle(v.hair) ? v.hair : DEFAULT_LOOK.hair,
+    outfit: isOutfit(v.outfit) ? v.outfit : DEFAULT_LOOK.outfit,
+    glow: isGlow(v.glow) ? v.glow : DEFAULT_LOOK.glow,
+  };
+}
+
+function plantScreen(p: Plant): string {
+  return `<div class="buddy-screen">
+    <canvas id="buddy" width="720" height="720" aria-label="${esc(plantName(p))}, your Plant Buddy"></canvas>
+    <div class="hud-top">
+      <a class="round" href="#/" aria-label="Back to all plants">‹</a>
+      <div class="hud-title"><b id="hud-name"></b><span id="hud-status" class="chip"></span></div>
+      <button class="round" type="button" data-fab aria-expanded="false" aria-controls="fab-list" aria-label="More">⋯</button>
+    </div>
+    <div class="fab-list" id="fab-list">
+      <button class="round" type="button" data-sheet="wardrobe" aria-label="Wardrobe" title="Wardrobe">👗</button>
+      <button class="round" type="button" data-sheet="info" aria-label="Plant info" title="Plant info">ℹ️</button>
+      <button class="round" type="button" data-sheet="ble" aria-label="Bluetooth" title="Bluetooth">${BT_ICON}</button>
+      <a class="round" href="#/settings" aria-label="Settings" title="Settings">⚙️</a>
+    </div>
+    <div id="hud-cloud"></div>
+    <div class="hud-bottom"><p id="hud-caption" class="caption"></p><p id="hud-hint" class="muted"></p></div>
+    <div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+  </div>`;
+}
+
+function mountPlant(p: Plant) {
+  unmountPlant();
+  $app.innerHTML = plantScreen(p);
+  buddy = new Buddy(document.getElementById("buddy") as HTMLCanvasElement, lookOf(p.id));
+  mountedId = p.id;
+  sheet = "";
+  fabOpen = false;
+  updatePlantScreen(p, true);
+  buddy.start();
+}
+
+function unmountPlant() {
+  buddy?.stop();
+  buddy = null;
+  mountedId = "";
+}
+
+// Mirror the real plant on the buddy: dress = LED colour, asleep = asleep.
+function applyBuddy(p: Plant, initial: boolean) {
+  if (!buddy) return;
+  const l = live.get(p.id);
+  const st = l?.state;
+  const dress = st ? dressFromRgb(st.rgb) : DEFAULT_DRESS;
+  const awake = !!st?.on && l?.status === "online";
+  const sleeping = !!st && !awake;
+  if (sleeping) {
+    buddy.setDress(dress, false);
+    buddy.sleep();
+  } else if (buddy.asleep) {
+    buddy.setDress(dress, false);
+    buddy.wake();
+  } else {
+    const changed = !sameDress(dress, buddy.dress);
+    buddy.setDress(dress, !initial); // a touch on the plant: hop + sparkles into the new colour
+    if (!changed && !initial && touched.has(p.id)) buddy.huddle();
+  }
+  touched.delete(p.id);
+}
+
+function updatePlantScreen(p: Plant, initial = false) {
   const l = live.get(p.id) ?? {};
   const st = l.state;
   const status = statusOf(p);
   const lit = isLit(p);
-  const colour = st ? COLOR_NAMES[st.index] : "–";
-  const caption = !st
-    ? "Waiting for your plant…"
-    : lit
-      ? colour
-      : `${STATUS_TEXT[status]} · last colour ${colour.toLowerCase()}`;
+  const colour = st ? COLOR_NAMES[st.index] : "";
+  const set = (id: string, html: string) => {
+    const el = document.getElementById(id);
+    if (el && el.innerHTML !== html) el.innerHTML = html;
+  };
+  set("hud-name", esc(plantName(p)));
+  const chip = document.getElementById("hud-status");
+  if (chip) {
+    chip.className = `chip st-${status}`;
+    chip.textContent = STATUS_TEXT[status] + (st && st.batt_mv >= 2500 ? ` · 🔋 ${batteryText(st.batt_mv)}` : "");
+  }
+  set("hud-cloud", banner());
+  set("hud-caption", esc(!st ? "Waiting for your plant…" : lit ? colour : `${STATUS_TEXT[status]} · ${colour.toLowerCase()}`));
+  set(
+    "hud-hint",
+    esc(hint || (lit ? "Touch the plant to change my dress" : status === "asleep" ? "Touch the plant to wake me up" : status === "offline" ? "Your plant is offline" : "")),
+  );
+  document.getElementById("fab-list")?.classList.toggle("open", fabOpen);
+  document.querySelector("[data-fab]")?.setAttribute("aria-expanded", String(fabOpen));
+  if (sheet === "info" || sheet === "ble") renderSheet(p);
+  applyBuddy(p, initial);
+}
 
-  return `${header(esc(plantName(p)), true)}${banner()}
-    <main class="center">
-      <div class="stage">
-        <div class="orb huge ${lit ? "lit" : "dim"} ${pulseId === p.id ? "pulse" : ""}" style="${orbStyle(p)}"></div>
-      </div>
-      <p class="caption">${esc(caption)}</p>
-      <p class="muted">${lit ? "Touch the plant to change the colour" : status === "asleep" ? "Touch the plant to wake it" : ""}</p>
-      <div class="card stats">
+function showHint(text: string) {
+  hint = text;
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(() => {
+    hint = "";
+    render();
+  }, 3000);
+  render();
+}
+
+function sheetHead(title: string) {
+  return `<div class="sheet-head"><h2>${title}</h2><button class="round small" type="button" data-close aria-label="Close">✕</button></div>`;
+}
+
+function renderSheet(p: Plant) {
+  const el = document.getElementById("sheet");
+  if (!el) return;
+  const l = live.get(p.id) ?? {};
+  const st = l.state;
+  const status = statusOf(p);
+  if (sheet === "info") {
+    el.innerHTML = `${sheetHead("Plant info")}
+      <div class="stats">
         <div><small>Status</small><b class="st-${status}">${STATUS_TEXT[status]}</b></div>
         <div><small>Battery</small><b>${batteryText(st?.batt_mv)}</b></div>
         <div><small>Updated${l.live && l.via ? " · " + l.via : ""}</small><b>${l.live ? ago(l.seenAt) : st ? "earlier" : "–"}</b></div>
       </div>
-      ${bleCard(p)}
+      <p class="muted small">Light colour: <b>${st ? COLOR_NAMES[st.index] : "–"}</b></p>
       <p class="muted small">${p.id} · firmware ${esc(st?.fw || "–")}</p>
-      <button class="btn ghost danger" data-remove="${p.id}">Remove this plant</button>
-    </main>`;
+      <button class="btn ghost danger" type="button" data-remove="${p.id}">Remove this plant</button>`;
+  } else if (sheet === "ble") {
+    el.innerHTML = `${sheetHead("Bluetooth")}
+      <p class="muted small">Connect straight to the plant when you're nearby. No internet needed.</p>
+      ${bleCard(p)}`;
+  } else if (sheet === "wardrobe") {
+    const look = lookOf(p.id);
+    // each option previews the buddy with just that one thing changed
+    const grid = <K extends "outfit" | "hair">(part: K, names: Record<string, string>) =>
+      `<div class="hair-grid">${Object.entries(names)
+        .map(
+          ([k, name]) => `<button type="button" class="hair-opt" data-look="${part}:${k}" aria-pressed="${look[part] === k}">
+            <canvas width="240" height="240" data-preview="${part}:${k}" aria-hidden="true"></canvas><span>${name}</span></button>`,
+        )
+        .join("")}</div>`;
+    el.innerHTML = `${sheetHead("Wardrobe")}
+      <p class="muted small">The outfit's colour always follows your plant's light.</p>
+      <h3>Outfit</h3>${grid("outfit", OUTFITS)}
+      <h3>Hairstyle</h3>${grid("hair", HAIR_STYLES)}
+      <h3>Glow</h3><div class="chips">${Object.entries(GLOWS)
+        .map(([k, name]) => `<button type="button" class="chip-btn" data-look="glow:${k}" aria-pressed="${look.glow === k}">${name}</button>`)
+        .join("")}</div>`;
+    const dress = buddy?.dress ?? DEFAULT_DRESS;
+    el.querySelectorAll<HTMLCanvasElement>("canvas[data-preview]").forEach((cv) => {
+      const [part, value] = (cv.dataset.preview ?? "").split(":");
+      const mini = new Buddy(cv, { ...look, glow: "off", [part]: value });
+      mini.setDress(dress, false);
+      mini.still();
+    });
+  }
+}
+
+function openSheet(name: typeof sheet) {
+  const p = plants.find((x) => x.id === mountedId);
+  if (!p) return;
+  sheet = name;
+  fabOpen = false;
+  document.getElementById("fab-list")?.classList.remove("open");
+  renderSheet(p);
+  const wrap = document.getElementById("sheet-wrap");
+  if (wrap) wrap.hidden = false;
+}
+
+function closeSheet() {
+  sheet = "";
+  const wrap = document.getElementById("sheet-wrap");
+  if (wrap) wrap.hidden = true;
 }
 
 function replaceWarning(): string {
@@ -371,8 +533,16 @@ function settingsView(): string {
 }
 
 function render() {
-  $app.innerHTML =
-    view === "plant" ? plantView() : view === "add" ? addView() : view === "settings" ? settingsView() : listView();
+  if (view === "plant") {
+    const p = plants.find((x) => x.id === currentId);
+    if (p) {
+      if (mountedId === p.id && document.getElementById("buddy")) updatePlantScreen(p);
+      else mountPlant(p);
+      return;
+    }
+  }
+  unmountPlant();
+  $app.innerHTML = view === "add" ? addView() : view === "settings" ? settingsView() : listView();
 }
 
 // ---------- Routing ----------
@@ -440,6 +610,43 @@ $app.addEventListener("submit", (e) => {
 
 $app.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
+  if (t.closest("[data-fab]")) {
+    fabOpen = !fabOpen;
+    return render();
+  }
+  const sh = t.closest<HTMLElement>("[data-sheet]");
+  if (sh) return openSheet(sh.dataset.sheet as typeof sheet);
+  if (t.closest("[data-close]") || t.id === "sheet-wrap") return closeSheet();
+  const lookBtn = t.closest<HTMLElement>("[data-look]");
+  if (lookBtn) {
+    const [part, value] = (lookBtn.dataset.look ?? "").split(":");
+    const look = lookOf(mountedId);
+    if (part === "hair" && isHairStyle(value)) look.hair = value;
+    else if (part === "outfit" && isOutfit(value)) look.outfit = value;
+    else if (part === "glow" && isGlow(value)) look.glow = value;
+    else return;
+    localStorage.setItem(lookKey(mountedId), JSON.stringify(look));
+    if (buddy) {
+      buddy.look = look;
+      buddy.huddle(); // a happy wiggle to show off the new look
+    }
+    const p = plants.find((x) => x.id === mountedId);
+    if (p) {
+      const scroll = document.getElementById("sheet")?.scrollTop ?? 0;
+      renderSheet(p);
+      document.getElementById("sheet")?.scrollTo(0, scroll);
+    }
+    return;
+  }
+  if (t.id === "buddy" && buddy) {
+    if (fabOpen) {
+      fabOpen = false;
+      return render();
+    }
+    if (buddy.asleep) showHint("Shh… I'm sleeping. Touch the real plant to wake me 🌙");
+    else buddy.huddle();
+    return;
+  }
   if (t.closest("[data-check-update]")) {
     updateMsg = "checking…";
     render();
@@ -472,10 +679,15 @@ $app.addEventListener("click", (e) => {
 });
 
 window.addEventListener("hashchange", route);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && sheet) closeSheet();
+});
 // Refresh "updated x ago" text now and then
 setInterval(() => {
   if (view === "plant" || view === "list") render();
 }, 15000);
 
+// With one plant, the app opens straight onto its buddy.
+if ((location.hash === "" || location.hash === "#/") && plants.length === 1) location.replace(`#/plant/${plants[0].id}`);
 route();
 connect();
