@@ -9,7 +9,8 @@ name: Deploy app and firmware to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ["app/**", "firmware/plant_buddy/**", ".github/workflows/pages.yml"]
+    # Deploy only when the app or the firmware changes (or run it by hand: workflow_dispatch).
+    paths: ["app/**", "firmware/**"]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +23,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Firmware is built on its own: fresh checkout, no npm, no shared cache, so nothing
+  # from the app's dependencies can touch the file that plants install.
+  firmware:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned to a commit: this job builds firmware that plants install automatically.
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+      - name: Install the ESP32 core (pinned)
+        env:
+          URL: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+        run: |
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install esp32:esp32@4.0.0 --additional-urls "$URL"
+      - name: Build firmware and update manifest
+        working-directory: firmware/plant_buddy
+        run: |
+          # The example has no password: OTA builds use the one saved on each plant.
+          cp secrets.example.h secrets.h
+          grep -q '#define MQTT_PASS ""' secrets.h || { echo "secrets.example.h must not contain a password"; exit 1; }
+          arduino-cli compile --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs" --output-dir build .
+          VER=$(sed -n 's/^#define FW_VERSION "\(.*\)".*/\1/p' plant_buddy.ino)
+          test -n "$VER"
+          OUT=$GITHUB_WORKSPACE/fw-out
+          mkdir -p "$OUT"
+          cp build/plant_buddy.ino.bin "$OUT/plant_buddy-$VER.bin"
+          SHA=$(sha256sum "$OUT/plant_buddy-$VER.bin" | cut -d' ' -f1)
+          SIZE=$(stat -c %s "$OUT/plant_buddy-$VER.bin")
+          printf '{"version":"%s","url":"https://ratheesk.github.io/plant-buddy/firmware/plant_buddy-%s.bin","size":%s,"sha256":"%s"}\n' \
+            "$VER" "$VER" "$SIZE" "$SHA" > "$OUT/manifest.json"
+          cat "$OUT/manifest.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: fw-out/
+          retention-days: 1
+
   build:
+    needs: firmware
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -38,38 +79,11 @@ jobs:
       - run: npm run build
         env:
           VITE_BUILD_ID: ${{ github.sha }}
-
-      # ---- Firmware (served to plants for over-the-air updates) ----
-      # Pinned to a commit: this job builds firmware that plants install automatically.
-      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
-      - uses: actions/cache@v4
+      # Add the firmware after the app build, so nothing in the app toolchain sees it.
+      - uses: actions/download-artifact@v4
         with:
-          path: ~/.arduino15
-          key: arduino15-esp32-4.0.0
-      - name: Install the ESP32 core (pinned)
-        working-directory: .
-        env:
-          URL: https://espressif.github.io/arduino-esp32/package_esp32_index.json
-        run: |
-          arduino-cli core update-index --additional-urls "$URL"
-          arduino-cli core install esp32:esp32@4.0.0 --additional-urls "$URL"
-      - name: Build firmware and update manifest
-        working-directory: firmware/plant_buddy
-        run: |
-          # The example has no password: OTA builds use the one saved on each plant.
-          cp secrets.example.h secrets.h
-          grep -q '#define MQTT_PASS ""' secrets.h || { echo "secrets.example.h must not contain a password"; exit 1; }
-          arduino-cli compile --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs" --output-dir build .
-          VER=$(sed -n 's/^#define FW_VERSION "\(.*\)".*/\1/p' plant_buddy.ino)
-          test -n "$VER"
-          OUT=../../app/dist/firmware
-          mkdir -p "$OUT"
-          cp build/plant_buddy.ino.bin "$OUT/plant_buddy-$VER.bin"
-          SHA=$(sha256sum "$OUT/plant_buddy-$VER.bin" | cut -d' ' -f1)
-          SIZE=$(stat -c %s "$OUT/plant_buddy-$VER.bin")
-          printf '{"version":"%s","url":"https://ratheesk.github.io/plant-buddy/firmware/plant_buddy-%s.bin","size":%s,"sha256":"%s"}\n' \
-            "$VER" "$VER" "$SIZE" "$SHA" > "$OUT/manifest.json"
-          cat "$OUT/manifest.json"
+          name: firmware
+          path: app/dist/firmware
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app/dist
