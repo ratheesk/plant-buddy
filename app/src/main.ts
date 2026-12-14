@@ -413,10 +413,8 @@ function applyBuddy(p: Plant, initial: boolean) {
   const l = live.get(p.id);
   const st = l?.state;
   const dress = st ? dressFromRgb(st.rgb) : DEFAULT_DRESS;
-  const awake = !!st?.on && l?.status === "online";
-  const link = bles.get(p.id);
-  const sleeping = l?.status === "asleep" || (!!st && !awake) || (!st && link && !link.linked);
-  if (sleeping) {
+  // Rest until an awake reading arrives, including after Disconnect, Stop or reload.
+  if (!isLit(p)) {
     buddy.setDress(dress, false);
     buddy.sleep();
   } else if (buddy.asleep) {
@@ -435,6 +433,7 @@ function updatePlantScreen(p: Plant, initial = false) {
   const st = l.state;
   const status = statusOf(p);
   const lit = isLit(p);
+  const disconnected = !p.key && !bles.has(p.id) && status === "unknown";
   const set = (id: string, html: string) => {
     const el = document.getElementById(id);
     if (el && el.innerHTML !== html) el.innerHTML = html;
@@ -443,14 +442,14 @@ function updatePlantScreen(p: Plant, initial = false) {
   const chip = document.getElementById("hud-status");
   if (chip) {
     chip.className = `chip st-${status}`;
-    chip.textContent = STATUS_TEXT[status] + (st && st.batt_mv >= 2500 ? ` · 🔋 ${batteryText(st.batt_mv)}` : "");
+    chip.textContent = disconnected ? "Disconnected" : STATUS_TEXT[status] + (st && st.batt_mv >= 2500 ? ` · 🔋 ${batteryText(st.batt_mv)}` : "");
   }
   set("hud-cloud", p.key ? banner() : bles.get(p.id)?.linked ? "" : bleCard(p));
   // Only a friendly hint at the bottom; the outfit itself shows the colour.
   set(
     "hud-hint",
     esc(
-      hint ||
+      hint || (disconnected && "Connect via Bluetooth to wake me up") ||
         (status === "asleep"
           ? "Touch the plant to wake me up"
           : !st || status === "unknown"
@@ -737,9 +736,15 @@ $app.addEventListener("click", (e) => {
   if (on) return void bleConnect(on.dataset.ble!);
   const off = t.closest<HTMLElement>("[data-ble-off]");
   if (off) {
-    bles.get(off.dataset.bleOff!)?.disconnect();
-    bles.delete(off.dataset.bleOff!);
-    if (live.get(off.dataset.bleOff!)?.via === "Bluetooth") live.delete(off.dataset.bleOff!);
+    const id = off.dataset.bleOff!;
+    bles.get(id)?.disconnect();
+    bles.delete(id);
+    bleSeq.delete(id);
+    const last = live.get(id);
+    if (last?.via === "Bluetooth") {
+      last.live = false;
+      last.status = undefined;
+    }
     return render();
   }
   const btn = t.closest<HTMLElement>("[data-remove]");
