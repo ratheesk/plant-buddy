@@ -113,7 +113,7 @@ export class Buddy {
     const loop = (now: number) => {
       const t = (now - this.epoch) / 1000;
       // finished one-shot animations settle back to idle
-      if ((this.mode === "change" && t > 3) || (this.mode === "huddle" && t > 2.2) || (this.mode === "wake" && t > 1.3)) {
+      if ((this.mode === "change" && t > 3) || (this.mode === "huddle" && t > 2.2) || (this.mode === "wake" && t > 3.2)) {
         this.from = this.to;
         this.set("idle");
       }
@@ -213,7 +213,11 @@ export class Buddy {
     this.face(Math.min(1, Math.max(blink, s * 1.45, hug * 1.4, jump * 1.5)), Math.min(1, hug + jump), s, hug);
     c.restore();
     // leaf hands
-    for (const side of [-1, 1]) this.leafHand(side, h, jump, land, b, squeeze, nuzzle, g);
+    const greeting = mode === "wake" ? ramp(0.85, 1.3) - ramp(2.63, 3.18) : 0;
+    for (const side of [-1, 1]) {
+      const wag = greeting * (1.48 + 0.37 * Math.sin(12 * (t - 1.3) + side * 0.45));
+      this.leafHand(side, h, jump, land, b, squeeze, nuzzle, g, wag);
+    }
     // collar in the outfit colour (hidden while curled up)
     c.save();
     c.translate(0, -115 + 25 * h);
@@ -239,6 +243,24 @@ export class Buddy {
     this.oval(0, 0, 7, 7, this.light(-2, -3, 10, "#fff5a3", "#ffcd42", "#e08a17"));
     c.restore();
     base();
+    // Let the sprout unfold before the greeting pops up beside it.
+    if (greeting > 0) {
+      c.save();
+      const pop = greeting + 0.12 * Math.sin(Math.PI * greeting);
+      c.translate(-124, -166 + 3 * Math.sin(t * 5) + 14 * (1 - greeting));
+      c.scale(pop, pop);
+      c.globalAlpha = greeting;
+      c.shadowColor = "#09241666";
+      c.shadowBlur = 10 * K;
+      c.shadowOffsetY = 4 * K;
+      this.path("M-22 -29 H22 A29 29 0 0 1 51 0 Q51 17 37 24 Q38 35 46 42 Q26 41 17 29 H-22 A29 29 0 0 1 -22 -29Z", "#fffdf0");
+      c.shadowColor = "transparent";
+      c.fillStyle = "#20563b";
+      c.font = "bold 35px system-ui, sans-serif";
+      c.textAlign = "center";
+      c.fillText("Hi!", 0, 12);
+      c.restore();
+    }
     // sleepy z's
     for (let i = 0; i < 3; i++) {
       const f = (g * 0.4 + i / 3) % 1;
@@ -437,7 +459,7 @@ export class Buddy {
 
   // Mitten-like leaf hands: the shoulder stays on the dress while the soft tip
   // folds over the chest in a cuddle and opens wide on a jump.
-  private leafHand(side: number, h: number, jump: number, land: number, breath: number, squeeze: number, nuzzle: number, g: number) {
+  private leafHand(side: number, h: number, jump: number, land: number, breath: number, squeeze: number, nuzzle: number, g: number, wag: number) {
     const c = this.c;
     const fold = Math.sin(Math.PI * h);
     const sway = Math.sin(1.2 * Math.PI * g + side * 0.55);
@@ -446,7 +468,7 @@ export class Buddy {
     c.save();
     c.scale(side, 1);
     c.translate(55 + 20 * h, -119 + 23 * h - 8 * fold - 4 * squeeze);
-    c.rotate(0.98 + 2.13 * h - 1.57 * jump + 0.12 * land + 0.05 * breath + 0.04 * sway + side * (0.12 * h + 0.05 * nuzzle));
+    c.rotate(0.98 - wag + 2.13 * h - 1.57 * jump + 0.12 * land + 0.05 * breath + 0.04 * sway + side * (0.12 * h + 0.05 * nuzzle));
     c.scale(reach, 1 + 0.11 * h);
     const hand = new Path2D();
     hand.moveTo(-5, 0);
