@@ -21,9 +21,9 @@
  *   Green flashes = connected and saved. Red flashes = failed, try again.
  *   Hold the plant for 3 s to cancel setup. It also closes by itself after 5 min.
  *
- * Firmware updates (OTA): when awake on Wi-Fi it checks OTA_MANIFEST_URL once per wake.
- *   A newer version downloads in the background; at the next sleep the plant restarts
- *   into it with the light off, proves it can reach the cloud, then confirms it.
+ * Firmware updates (OTA): on the way to sleep (light off, Bluetooth and cloud closed so
+ *   there is RAM for HTTPS) it checks OTA_MANIFEST_URL once. A newer version downloads,
+ *   then the plant restarts into it, proves it can reach the cloud, and confirms it.
  *   If the new firmware crashes or can't get online, the bootloader rolls back.
  *   The cloud password lives in the plant's flash (copied from secrets.h on a USB
  *   flash), so the public update file carries no secrets.
@@ -65,7 +65,7 @@
 #error "Copy secrets.example.h to secrets.h (and paste the EMQX device password into it for a USB flash)"
 #endif
 
-#define FW_VERSION "1.4.0"
+#define FW_VERSION "1.4.1"
 
 // ---------- Pins ----------
 constexpr uint8_t PIN_TOUCH = 3;   // TTP223 I/O (must be GPIO0-5 for deep-sleep wake)
@@ -101,7 +101,6 @@ const char* APP_URL = "https://ratheesk.github.io/plant-buddy/";
 const char* OTA_MANIFEST_URL = "https://ratheesk.github.io/plant-buddy/firmware/manifest.json";
 const char* OTA_URL_PREFIX   = "https://ratheesk.github.io/plant-buddy/firmware/";  // only download from here
 constexpr uint16_t OTA_MIN_BATT_MV   = 3600;     // don't start an update on a low battery
-constexpr uint32_t OTA_CHECK_DELAY   = 8000;     // after Wi-Fi is up, let the cloud connect first
 constexpr uint32_t OTA_VERIFY_MS     = 30000;    // after an update: time allowed to prove it works
 
 constexpr uint32_t PWM_FREQ = 5000;
@@ -236,15 +235,11 @@ bool batteryLow() {
 }
 
 // ---------- Update state (used by goToSleep, details further down) ----------
-enum class Ota : uint8_t { Idle, Checking, Downloading, Ready, Done };
-volatile Ota otaState = Ota::Idle;
-uint32_t     wifiUpAt = 0;
-
 // Survive the software restart into new firmware (not initialised on reset)
 constexpr uint32_t OTA_MAGIC = 0x0B0DDA11;
 RTC_NOINIT_ATTR uint32_t otaRestartMagic;
 RTC_NOINIT_ATTR uint8_t  otaRestartIndex;
-String otaReadyVersion;                 // downloaded and waiting to be installed
+bool otaCheckAndDownload(String& version);   // further down
 
 // ---------- Touch (debounced) ----------
 bool     touchState    = false;
@@ -271,20 +266,22 @@ void waitForRelease() {
 void goToSleep() {
   savedIndex = colorIndex;
 
-  // Let a running update finish (the light stays on meanwhile)
-  uint32_t t0 = millis();
-  while ((otaState == Ota::Checking || otaState == Ota::Downloading) && millis() - t0 < 120000) delay(100);
-
   fadeTo({0, 0, 0}, 600);
   waitForRelease();  // otherwise the held touch wakes us instantly
 
   announceSleep();
   bleStop();
+
+  // Update check now: a secure download needs ~40 KB of RAM, which is only free once
+  // Bluetooth and the cloud link are closed. The light is already off.
+  String newVersion;
+  bool updateReady = otaCheckAndDownload(newVersion);
+
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
 
-  if (otaState == Ota::Ready) {        // restart into the new firmware; it checks itself and sleeps
-    prefs.putString("ota_try", otaReadyVersion);
+  if (updateReady) {                   // restart into the new firmware; it checks itself and sleeps
+    prefs.putString("ota_try", newVersion);
     otaRestartMagic = OTA_MAGIC;
     otaRestartIndex = colorIndex;
     Serial.println("[ota] restarting into the new firmware");
@@ -518,8 +515,10 @@ String httpsGetSmall(const char* url) {
   cfg.timeout_ms = 10000;
   esp_http_client_handle_t c = esp_http_client_init(&cfg);
   String body;
-  if (esp_http_client_open(c, 0) == ESP_OK && esp_http_client_fetch_headers(c) >= 0 &&
-      esp_http_client_get_status_code(c) == 200) {
+  esp_err_t err = esp_http_client_open(c, 0);
+  int64_t len = err == ESP_OK ? esp_http_client_fetch_headers(c) : -1;
+  int status = err == ESP_OK ? esp_http_client_get_status_code(c) : 0;
+  if (err == ESP_OK && len >= 0 && status == 200) {
     char buf[257];
     int n;
     while (body.length() < 1024 && (n = esp_http_client_read(c, buf, 256)) > 0) {
@@ -527,58 +526,54 @@ String httpsGetSmall(const char* url) {
       body += buf;
     }
   }
+  Serial.printf("[ota] GET %s: %s, HTTP %d, length %lld, read %u bytes, free heap %u\n", url,
+                esp_err_to_name(err), status, (long long)len, body.length(), ESP.getFreeHeap());
   esp_http_client_close(c);
   esp_http_client_cleanup(c);
   return body;
 }
 
-void otaTask(void*) {
+// Once per wake, on the way to sleep. Returns true when a newer version has been
+// downloaded and set to boot (it still has to prove itself after the restart).
+bool otaCheckAndDownload(String& version) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  uint16_t mv = batteryMilliVolts();
+  if (HAS_BATT_DIVIDER && mv >= 2500 && mv < OTA_MIN_BATT_MV) {
+    Serial.printf("[ota] battery %u mV - skipping the update check\n", mv);
+    return false;
+  }
   String manifest = httpsGetSmall(OTA_MANIFEST_URL);
   String ver = jsonString(manifest, "version");
   String url = jsonString(manifest, "url");
   if (ver.isEmpty() || !url.startsWith(OTA_URL_PREFIX)) {
     Serial.println("[ota] no valid manifest");
-    otaState = Ota::Done;
-  } else if (ver == otaBadVersion) {
+    return false;
+  }
+  if (ver == otaBadVersion) {
     Serial.printf("[ota] %s failed before, skipping\n", ver.c_str());
-    otaState = Ota::Done;
-  } else if (!versionNewer(ver, FW_VERSION)) {
+    return false;
+  }
+  if (!versionNewer(ver, FW_VERSION)) {
     Serial.printf("[ota] up to date (%s, latest %s)\n", FW_VERSION, ver.c_str());
-    otaState = Ota::Done;
-  } else {
-    Serial.printf("[ota] downloading %s -> %s\n", FW_VERSION, ver.c_str());
-    otaState = Ota::Downloading;
-    esp_http_client_config_t http = {};
-    http.url = url.c_str();
-    http.crt_bundle_attach = esp_crt_bundle_attach;
-    http.timeout_ms = 15000;
-    http.keep_alive_enable = true;
-    esp_https_ota_config_t cfg = {};
-    cfg.http_config = &http;
-    esp_err_t err = esp_https_ota(&cfg);       // writes the other slot, checks the image, sets it to boot
-    if (err == ESP_OK) {
-      Serial.printf("[ota] %s ready, installs at the next sleep\n", ver.c_str());
-      otaReadyVersion = ver;
-      otaState = Ota::Ready;
-    } else {
-      Serial.printf("[ota] update failed: %s\n", esp_err_to_name(err));
-      otaState = Ota::Done;
-    }
+    return false;
   }
-  vTaskDelete(nullptr);
-}
-
-// Called from loop(): once per wake, a little after Wi-Fi is up.
-void otaMaybeStart() {
-  if (otaState != Ota::Idle || wifiUpAt == 0 || millis() - wifiUpAt < OTA_CHECK_DELAY) return;
-  uint16_t mv = batteryMilliVolts();
-  if (HAS_BATT_DIVIDER && mv >= 2500 && mv < OTA_MIN_BATT_MV) {
-    Serial.printf("[ota] battery %u mV - skipping the update check\n", mv);
-    otaState = Ota::Done;
-    return;
+  Serial.printf("[ota] downloading %s -> %s\n", FW_VERSION, ver.c_str());
+  esp_http_client_config_t http = {};
+  http.url = url.c_str();
+  http.crt_bundle_attach = esp_crt_bundle_attach;
+  http.timeout_ms = 15000;
+  http.keep_alive_enable = true;
+  esp_https_ota_config_t cfg = {};
+  cfg.http_config = &http;
+  uint32_t t0 = millis();
+  esp_err_t err = esp_https_ota(&cfg);       // writes the other slot, checks the image, sets it to boot
+  if (err != ESP_OK) {
+    Serial.printf("[ota] update failed: %s\n", esp_err_to_name(err));
+    return false;
   }
-  otaState = Ota::Checking;
-  if (xTaskCreate(otaTask, "ota", 10240, nullptr, 1, nullptr) != pdPASS) otaState = Ota::Done;
+  Serial.printf("[ota] %s downloaded in %lu s\n", ver.c_str(), (unsigned long)((millis() - t0) / 1000));
+  version = ver;
+  return true;
 }
 
 // ---------- Normal Wi-Fi (background, never blocks the light) ----------
@@ -929,7 +924,6 @@ void loop() {
     uint32_t pressStart = millis();
     while (touched()) {
       lastActivity = millis();
-      otaMaybeStart();
       delay(10);
     }
     uint32_t now = millis();
@@ -971,7 +965,6 @@ void loop() {
   if (hasWifi() && !wifiReported) {
     if (WiFi.status() == WL_CONNECTED) {
       wifiReported = true;
-      wifiUpAt = millis();
       Serial.printf("[wifi] connected to \"%s\", IP %s, RSSI %d\n",
                     wifiSsid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
       if (cloudConfigured()) mqttStart();
@@ -983,8 +976,6 @@ void loop() {
       return;
     }
   }
-
-  otaMaybeStart();
 
   if (millis() - lastActivity >= IDLE_SLEEP_MS) {
     if (batteryLow()) lowBatteryWarning();

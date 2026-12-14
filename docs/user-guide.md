@@ -104,8 +104,8 @@ doesn't offer Bluetooth, use the cloud option.
 
 ### Updates
 
-**The plant updates itself.** When it is awake on Wi-Fi it checks for new firmware and, if there is
-one, downloads it in the background. It installs it the next time it goes to sleep, so you never see it.
+**The plant updates itself.** Each time it goes to sleep on Wi-Fi it checks for new firmware and, if there
+is one, downloads and installs it with the light off, so you never see it.
 **Plant info** shows the firmware version. If an update ever fails, the plant goes back to the version it had.
 
 **The app:** when a new version of the app is published, a **"✨ New version available"** bar appears.

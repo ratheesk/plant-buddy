@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" role="img" aria-labelledby="title desc">
   <title id="title">Plant Buddy firmware update flow</title>
-  <desc id="desc">Awake on Wi-Fi, the plant fetches firmware/manifest.json. If the version is newer, not known to have failed, and the battery is at least 3.6 V, it downloads the update in the background; otherwise it keeps its current firmware. At the next sleep it restarts into the new firmware with the light off. If it reaches the cloud within 30 seconds it confirms the update, reports the new version and sleeps. If not, it stays unconfirmed, the bootloader rolls back at the next wake, and that version is marked bad.</desc>
+  <desc id="desc">On the way to sleep, with the light off and Bluetooth and the cloud link closed, the plant fetches firmware/manifest.json. If the version is newer, not known to have failed, and the battery is at least 3.6 V, it downloads the update; otherwise it sleeps as usual. Then it restarts into the new firmware with the light off. If it reaches the cloud within 30 seconds it confirms the update, reports the new version and sleeps. If not, it stays unconfirmed, the bootloader rolls back at the next wake, and that version is marked bad.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
       <path d="M1 1 7 4 1 7" fill="none" stroke="#55756a" stroke-width="1.6"/>
@@ -16,8 +16,8 @@
   </defs>
   <rect width="960" height="480" rx="24" fill="#f2f8f3"/>
 
-  <text x="40" y="34" class="small" style="text-anchor:start;font-weight:bold;fill:#2f7d4f">WHILE AWAKE</text>
-  <text x="130" y="262" class="small" style="text-anchor:start;font-weight:bold;fill:#2f7d4f">AT THE NEXT SLEEP</text>
+  <text x="40" y="34" class="small" style="text-anchor:start;font-weight:bold;fill:#2f7d4f">ON THE WAY TO SLEEP</text>
+  <text x="130" y="262" class="small" style="text-anchor:start;font-weight:bold;fill:#2f7d4f">THEN</text>
 
   <g class="route">
     <path d="M194 90H227"/>
@@ -44,24 +44,24 @@
     <rect x="730" y="350" width="206" height="104" rx="16" fill="#fde8e6" stroke="#efb3ab"/>
   </g>
 
-  <text x="109" y="85" class="name">Awake on</text>
-  <text x="109" y="108" class="name">Wi-Fi</text>
+  <text x="109" y="85" class="name">Going to sleep</text>
+  <text x="109" y="104" class="small">light off, Bluetooth</text>
+  <text x="109" y="121" class="small">+ cloud closed</text>
   <text x="325" y="85" class="name">Fetch</text>
   <text x="325" y="108" class="small">firmware/manifest.json</text>
   <text x="565" y="82" class="name">Newer version?</text>
   <text x="565" y="104" class="small">not known-bad,</text>
   <text x="565" y="121" class="small">battery ≥ 3.6 V</text>
-  <text x="824" y="80" class="name" style="fill:#fff">Download in</text>
-  <text x="824" y="101" class="name" style="fill:#fff">background</text>
-  <text x="824" y="121" class="small" style="fill:#cef3da">idle slot, image checked</text>
+  <text x="824" y="85" class="name" style="fill:#fff">Download (~45 s)</text>
+  <text x="824" y="108" class="small" style="fill:#cef3da">idle slot, image checked</text>
   <text x="686" y="80" class="yes">yes</text>
   <text x="578" y="148" class="no" style="text-anchor:start">no</text>
-  <text x="565" y="190" class="small">keep the current firmware</text>
+  <text x="565" y="190" class="small">sleep as usual</text>
 
-  <text x="109" y="315" class="name">Next sleep</text>
-  <text x="109" y="338" class="small">2 min after a touch</text>
-  <text x="345" y="315" class="name">Restart into it</text>
-  <text x="345" y="338" class="small">light off, no Bluetooth</text>
+  <text x="109" y="315" class="name">Restart</text>
+  <text x="109" y="338" class="small">into the new slot</text>
+  <text x="345" y="315" class="name">New firmware starts</text>
+  <text x="345" y="338" class="small">light off, joins Wi-Fi</text>
   <text x="595" y="312" class="name">Reached the</text>
   <text x="595" y="334" class="name">cloud in 30 s?</text>
   <text x="704" y="292" class="yes" style="text-anchor:end">yes</text>

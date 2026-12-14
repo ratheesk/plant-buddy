@@ -47,7 +47,7 @@
 
 | Problem | Fix |
 |---|---|
-| Plant info still shows the old version | Updates are checked when the plant is awake on Wi-Fi and installed at its next sleep. Touch it, wait 2 minutes for it to sleep, then touch it again. |
+| Plant info still shows the old version | Updates are checked when the plant goes to sleep on Wi-Fi. Touch it, wait about 3 minutes (2 to fall asleep, up to a minute to download and restart), then touch it again. |
 | Never updates | Battery must be above 3.6 V (charge it); the plant needs internet through Wi-Fi. A version that failed once is skipped until a newer one is published. |
 | Lost its cloud connection after an update | It never had a saved cloud login: flash it once over USB with `secrets.h` filled in (see [firmware.md](firmware.md#3-secrets)). |
 

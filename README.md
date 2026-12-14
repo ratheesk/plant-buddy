@@ -1,5 +1,11 @@
 # Plant Buddy 🌱💡
 
+[![Latest release](https://img.shields.io/github/v/release/ratheesk/plant-buddy?label=firmware)](https://github.com/ratheesk/plant-buddy/releases/latest)
+[![Deploy](https://github.com/ratheesk/plant-buddy/actions/workflows/pages.yml/badge.svg)](https://github.com/ratheesk/plant-buddy/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Open the app](https://img.shields.io/badge/app-open-2f7d4f.svg)](https://ratheesk.github.io/plant-buddy/)
+![ESP32-C3](https://img.shields.io/badge/ESP32--C3-Arduino-00979D.svg)
+
 **Touch your plant and the lamp under it changes colour. Your phone shows it live, as an animated little buddy.**
 
 <p align="center">
@@ -67,7 +73,7 @@ hardware/
   enclosure/            OpenSCAD model, STLs, renders, 1:1 drawing, measurements
   schematic/            Circuit document (PDF/HTML) and the script that draws it
 docs/                   Guides (start at docs/README.md) and images
-.github/workflows/      App build + deploy to GitHub Pages
+.github/workflows/      Firmware + app build, deploy to GitHub Pages
 ```
 
 ## Quick start
@@ -78,6 +84,17 @@ docs/                   Guides (start at docs/README.md) and images
 4. **Switch it on** and join the `PlantBuddy-XXXXXX` hotspot to give it your Wi-Fi.
 5. **Open the app**, enter the app password in Settings, and add the plant with its ID and pairing key.
 
+## Releases
+
+Firmware versions are listed in [CHANGELOG.md](CHANGELOG.md) and published as
+[GitHub releases](https://github.com/ratheesk/plant-buddy/releases) with the `.bin` attached.
+Plants on 1.4.1 or newer update themselves; older ones need one USB flash.
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Please report security problems privately ([SECURITY.md](SECURITY.md)).
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 ratheesk

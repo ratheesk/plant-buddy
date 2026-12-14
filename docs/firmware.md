@@ -92,18 +92,20 @@ Constants at the top of `plant_buddy.ino`:
 | `WIFI_TX_POWER` | 8.5 dBm | Lowered on purpose: many SuperMini boards have a poorly matched antenna, and at full power the hotspot is often invisible |
 | `APP_URL` | GitHub Pages URL | Used for the pairing link on the setup page. Change it if you host your own app. |
 | `PALETTE` | 10 colours | Colour order. Keep `COLOR_NAMES` in `app/src/config.ts` in the same order. |
-| `FW_VERSION` | `1.4.0` | Reported to the app; plants only install a newer version over the air |
+| `FW_VERSION` | `1.4.1` | Reported to the app; plants only install a newer version over the air |
 | `OTA_MANIFEST_URL`, `OTA_URL_PREFIX` | GitHub Pages | Where plants look for updates, and the only place they download from |
 | `OTA_MIN_BATT_MV` | 3600 | No update check below this battery voltage |
 
 ## 6. Releasing an update (over the air)
 
 1. Make the change and test it on a plant over USB.
-2. Bump `FW_VERSION` in `plant_buddy.ino` (e.g. `1.4.0` → `1.4.1`).
+2. Bump `FW_VERSION` in `plant_buddy.ino` (e.g. `1.4.1` → `1.4.2`) and add the notes to [CHANGELOG.md](../CHANGELOG.md).
 3. Push to `main`. The Pages workflow compiles the firmware (core esp32 4.0.0, Minimal SPIFFS) and publishes
    `firmware/plant_buddy-<version>.bin` and `firmware/manifest.json` next to the app.
-4. Each plant picks it up the next time it is awake on Wi-Fi, downloads it in the background, and installs it when it
-   goes to sleep. The new version then shows in **Plant info** and in `mqtt_watch.py`.
+4. Each plant checks for it the next time it goes to sleep after a touch (light off, Bluetooth and cloud closed so
+   there is memory for HTTPS), downloads it in about 45 s and restarts into it. The new version then shows in **Plant info** and in `mqtt_watch.py`.
+5. Tag the commit `v<version>` and create a GitHub release with the changelog notes and the published `.bin`
+   (see [CONTRIBUTING.md](../CONTRIBUTING.md#releasing-firmware-maintainers)).
 
 Safety nets:
 - The plant restarts into the new firmware with the light off and must reach the cloud within 30 s. Only then is the

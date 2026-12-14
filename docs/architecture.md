@@ -24,13 +24,16 @@
 
 ## Firmware updates (OTA)
 
-![Update flow: while awake on Wi-Fi the plant fetches the manifest; if the version is newer, not known-bad and the battery is at least 3.6 V it downloads in the background, otherwise it keeps its firmware. At the next sleep it restarts into the update with the light off; if it reaches the cloud within 30 s it confirms and reports the new version, otherwise the bootloader rolls back at the next wake and the version is marked bad.](images/ota-flow.svg)
+![Update flow: on the way to sleep (light off, Bluetooth and cloud closed) the plant fetches the manifest; if the version is newer, not known-bad and the battery is at least 3.6 V it downloads it, otherwise it sleeps as usual. Then it restarts into the update with the light off; if it reaches the cloud within 30 s it confirms and reports the new version, otherwise the bootloader rolls back at the next wake and the version is marked bad.](images/ota-flow.svg)
 
+- **When:** once per wake, on the way to sleep. HTTPS needs about 40 KB of RAM, which is only free after
+  Bluetooth and the MQTT/TLS link are closed (awake with both running, about 19 KB is left). A check takes a
+  second or two; a download about 45 s, with the light already off.
 - **Hosting:** the Pages workflow compiles `firmware/plant_buddy` with the pinned core and publishes
   `firmware/plant_buddy-<version>.bin` and `firmware/manifest.json`:
 
   ```json
-  {"version":"1.4.0","url":"https://ratheesk.github.io/plant-buddy/firmware/plant_buddy-1.4.0.bin","size":1679303,"sha256":"…"}
+  {"version":"1.4.1","url":"https://ratheesk.github.io/plant-buddy/firmware/plant_buddy-1.4.1.bin","size":1679337,"sha256":"…"}
   ```
 
   To release, bump `FW_VERSION` in `plant_buddy.ino` and push to `main`. Plants compare versions numerically

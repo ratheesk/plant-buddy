@@ -1,0 +1,44 @@
+name: Bug report
+description: Something on the plant, in the app or in the docs doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report! Security problems go to [private reporting](https://github.com/ratheesk/plant-buddy/security/advisories/new), not here.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options: [Plant / firmware, Web app, Wi-Fi setup, Firmware update, Hardware / enclosure, Docs]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Touch the plant\n2. ..."
+    validations:
+      required: true
+  - type: input
+    id: fw
+    attributes:
+      label: Firmware version
+      description: Shown in the app under Plant info.
+      placeholder: "1.4.1"
+  - type: input
+    id: device
+    attributes:
+      label: Phone and browser (for app problems)
+      placeholder: "Pixel 8, Chrome 132"
+  - type: textarea
+    id: log
+    attributes:
+      label: Serial log or screenshots
+      description: Remove Wi-Fi names, pairing keys and passwords first.
+      render: text

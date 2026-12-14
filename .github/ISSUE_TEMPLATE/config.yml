@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Build and user guides
+    url: https://github.com/ratheesk/plant-buddy/tree/main/docs
+    about: Check the docs and troubleshooting guide first.
+  - name: Report a security vulnerability
+    url: https://github.com/ratheesk/plant-buddy/security/advisories/new
+    about: Please report security problems privately.
