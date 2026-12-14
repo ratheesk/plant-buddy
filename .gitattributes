@@ -1,0 +1,6 @@
+* text=auto
+*.pdf  binary
+*.stl  binary
+*.png  binary
+*.xlsx binary
+*.3mf  binary

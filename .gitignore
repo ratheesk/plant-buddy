@@ -1,0 +1,22 @@
+# Claude Code local settings
+.claude/
+
+# Slicer project / output files
+*.3mf
+*.gcode
+*.bgcode
+
+# Python / OS / editor junk
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Future PWA build output
+node_modules/
+dist/
+
+# Secrets (broker credentials etc.)
+secrets.h
+.env
