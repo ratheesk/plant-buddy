@@ -6,14 +6,15 @@ Everything is done by touching the plant (or the soil the touch wire goes into).
 
 | Touch | What happens |
 |---|---|
-| Touch (shorter than 3 s) | Next colour, and it stays on it: red → orange → yellow → green → mint → sky blue → blue → purple → pink → white |
-| Hold 3 s | Off (deep sleep) |
-| No touch for 2 minutes | Fades out and sleeps |
+| Touch | Next colour, and it stays on it: red → orange → yellow → green → mint → sky blue → blue → purple → pink → white |
+| Hold it (a cuddle) | Stays on as long as you like; the colour changes when you let go |
+| No touch for 2 minutes | Fades out and sleeps (counted from when you let go) |
 | Touch while asleep | Wakes up on the last colour |
 | 5 quick taps (within 3 s) | Opens Wi-Fi setup (the light breathes blue) |
 | Battery low (below 3.3 V) | Blinks red 3 times and sleeps. Charge it. |
 
-The **POWER** switch on the side turns it fully off. Every time it is switched on, it starts on red.
+There is no "off" touch: it goes to sleep by itself, and the **POWER** switch on the side turns it fully off.
+Every time it is switched on, it starts on red.
 
 > Don't touch the plant while switching on: the touch sensor calibrates itself in that moment.
 
@@ -103,7 +104,11 @@ doesn't offer Bluetooth, use the cloud option.
 
 ### Updates
 
-When a new version of the app is published, a **"✨ New version available"** bar appears.
+**The plant updates itself.** When it is awake on Wi-Fi it checks for new firmware and, if there is
+one, downloads it in the background. It installs it the next time it goes to sleep, so you never see it.
+**Plant info** shows the firmware version. If an update ever fails, the plant goes back to the version it had.
+
+**The app:** when a new version of the app is published, a **"✨ New version available"** bar appears.
 Tap **Update** to switch, or ✕ to be reminded in 30 minutes. Settings → **Check for updates**
 checks right away and shows the current build.
 

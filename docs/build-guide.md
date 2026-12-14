@@ -21,7 +21,7 @@ The full schematic, wiring table and pinout are also in
 | Resistor 100 kΩ | 2 | Battery voltage divider |
 | Mini slide switch SS12D00 | 1 | Main power |
 | Perfboard 40 × 60 mm, female headers, hook-up wire, heat-shrink | — | |
-| Thin copper wire | ~30 cm | Touch electrode to the plant |
+| Thin copper wire | ~15 cm | Touch electrode to the plant |
 | Glass vase, about Ø68 mm at the base | 1 | The base pocket fits Ø68–70 mm |
 | PLA filament | ~80 g | White/natural for the base so it glows |
 
@@ -30,30 +30,7 @@ Software: Arduino IDE (firmware), and [OpenSCAD](https://openscad.org/) only if 
 
 ## 2. Power
 
-```
- USB-C (charging)
-      │
-      ▼
- ┌──────────┐  B+ ───── red  ──┐
- │  TP4056  │                  18650 holder
- │ (DW01    │  B− ───── black ─┘
- │ protect) │
- └──────────┘
-   OUT+  OUT−
-    │      │
-  slide    │
-  switch   │
-    │      │
-    ▼      ▼
-  "BAT+"  GND ── common ground for everything
-    │
-    ├──► ESP32-C3 "5V" pin ──► onboard regulator ──► "3V3" pin
-    ├──► RGB LED common anode
-    └──► 100k ─┬─ 100k ─► GND
-               └──► GPIO0 (battery sense)
-
- ESP32-C3 "3V3" ──► TTP223 VCC
-```
+![Power wiring: USB-C charges the 18650 through the TP4056; OUT+ goes through the slide switch to the BAT+ line, which feeds the ESP32-C3 5V pin, the RGB LED common anode and a 100k/100k divider to GPIO0; the ESP32 3V3 pin powers the TTP223; all grounds are common](images/power.svg)
 
 - **Power the TTP223 from 3V3, never from the battery.** Its output swings to its own supply,
   and 4.2 V from a full cell on that output would damage the ESP32 input.

@@ -4,7 +4,7 @@ The main firmware is the Arduino sketch [`firmware/plant_buddy/`](../firmware/pl
 
 | File | What |
 |---|---|
-| `plant_buddy.ino` | Touch, colours, sleep, Wi-Fi setup portal, MQTT cloud client, Bluetooth LE |
+| `plant_buddy.ino` | Touch, colours, sleep, Wi-Fi setup portal, MQTT cloud client, Bluetooth LE, over-the-air updates |
 | `setup_page.h` | HTML of the Wi-Fi setup page served from the plant's hotspot |
 | `secrets.example.h` | Template for the broker address and device login |
 | `secrets.h` | **Your copy, not in git.** Holds the device password. |
@@ -58,7 +58,12 @@ Edit `secrets.h`:
 `secrets.h` is in `.gitignore`. Never commit it. How to create the broker and these logins:
 [cloud-setup.md](cloud-setup.md).
 
-If `MQTT_PASS` is empty the plant still works as a lamp, with the setup portal and Bluetooth, but stays off the cloud.
+**The login is saved on the plant.** On start-up, a firmware built with a password in `secrets.h` copies the host,
+user and password into the plant's flash (NVS). Firmware that arrives over the air is built *without* a password and
+uses the saved one. So every plant needs **one USB flash with `secrets.h` filled in**; after that it updates itself.
+To change the password later, flash once more over USB with the new one.
+
+If no password was ever saved, the plant still works as a lamp, with the setup portal and Bluetooth, but stays off the cloud.
 
 ## 4. Upload
 
@@ -78,23 +83,46 @@ Constants at the top of `plant_buddy.ino`:
 | `PIN_TOUCH`, `PIN_BATT`, `PIN_R/G/B` | 3, 0, 5/6/7 | Pins (touch must be GPIO0–5 for wake-up) |
 | `COMMON_ANODE` | `true` | Set `false` for a common-cathode LED (common leg to GND, resistors ~100/33/33 Ω) |
 | `BRIGHTNESS` | 255 | Overall LED brightness |
-| `OFF_PRESS_MS` | 3000 | Hold time to switch off |
-| `IDLE_SLEEP_MS` | 2 min | Sleep after no touch |
+| `OFF_PRESS_MS` | 3000 | Hold time that cancels Wi-Fi setup (setup mode only; holding never switches the lamp off) |
+| `TAP_MAX_MS` | 700 | Presses longer than this are cuddles and don't count towards the setup taps |
+| `IDLE_SLEEP_MS` | 2 min | Sleep after the last touch is released |
 | `LOW_BATT_MV` | 3300 | Low-battery cut-off |
 | `SETUP_TAPS`, `SETUP_TAP_WINDOW` | 5, 3 s | Taps that open Wi-Fi setup |
 | `SETUP_TIMEOUT_MS` | 5 min | Setup closes by itself |
 | `WIFI_TX_POWER` | 8.5 dBm | Lowered on purpose: many SuperMini boards have a poorly matched antenna, and at full power the hotspot is often invisible |
 | `APP_URL` | GitHub Pages URL | Used for the pairing link on the setup page. Change it if you host your own app. |
 | `PALETTE` | 10 colours | Colour order. Keep `COLOR_NAMES` in `app/src/config.ts` in the same order. |
-| `FW_VERSION` | `1.3.0` | Reported to the app |
+| `FW_VERSION` | `1.4.0` | Reported to the app; plants only install a newer version over the air |
+| `OTA_MANIFEST_URL`, `OTA_URL_PREFIX` | GitHub Pages | Where plants look for updates, and the only place they download from |
+| `OTA_MIN_BATT_MV` | 3600 | No update check below this battery voltage |
 
-## 6. What is stored on the plant
+## 6. Releasing an update (over the air)
 
-In flash (NVS namespace `pb`): Wi-Fi name and password, plant name, and the pairing key.
+1. Make the change and test it on a plant over USB.
+2. Bump `FW_VERSION` in `plant_buddy.ino` (e.g. `1.4.0` → `1.4.1`).
+3. Push to `main`. The Pages workflow compiles the firmware (core esp32 4.0.0, Minimal SPIFFS) and publishes
+   `firmware/plant_buddy-<version>.bin` and `firmware/manifest.json` next to the app.
+4. Each plant picks it up the next time it is awake on Wi-Fi, downloads it in the background, and installs it when it
+   goes to sleep. The new version then shows in **Plant info** and in `mqtt_watch.py`.
+
+Safety nets:
+- The plant restarts into the new firmware with the light off and must reach the cloud within 30 s. Only then is the
+  update confirmed. Otherwise the bootloader returns to the previous firmware at the next wake, and that version is
+  never downloaded again (publish a higher version with the fix).
+- No update check below 3.6 V battery. A download cut off half-way never touches the running firmware.
+- Plants only download from `OTA_URL_PREFIX` over HTTPS.
+
+If you host your own copy, change `OTA_MANIFEST_URL`, `OTA_URL_PREFIX` and `APP_URL`, and the URL in the
+workflow's manifest step. Details: [architecture.md](architecture.md#firmware-updates-ota).
+
+## 7. What is stored on the plant
+
+In flash (NVS namespace `pb`): Wi-Fi name and password, plant name, the pairing key, the cloud login
+(`mq_host`, `mq_user`, `mq_pass`) and update history (`ota_try`, `ota_bad`).
 The pairing key is 8 random characters created the first time and kept forever.
 The **device ID** (`PB-` + last 3 bytes of the Wi-Fi MAC) never changes.
 
-## 7. Watching it work
+## 8. Watching it work
 
 `firmware/tools/mqtt_watch.py` subscribes to every plant on the broker using the login from `secrets.h`
 (the password is never printed):

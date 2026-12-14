@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" role="img" aria-labelledby="title desc">
+  <title id="title">Plant Buddy power wiring</title>
+  <desc id="desc">USB-C charges the 18650 cell through the TP4056 charger. TP4056 OUT+ goes through the slide switch to the BAT+ line, which feeds the ESP32-C3 5V pin, the RGB LED common anode and a 100k/100k divider whose middle goes to GPIO0. The ESP32-C3 3V3 pin powers the TTP223. All grounds are common.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1 1 7 4 1 7" fill="none" stroke="#55756a" stroke-width="1.6"/>
+    </marker>
+    <style>
+      text{font:16px Arial,sans-serif;text-anchor:middle;fill:#35564d}
+      .name{font-size:20px;font-weight:bold;fill:#123e31}
+      .small{font-size:14px}
+      .left{text-anchor:start}
+      .bat{fill:none;stroke:#d62828;stroke-width:4;stroke-linejoin:round}
+      .gnd{fill:none;stroke:#2b2f2d;stroke-width:4;stroke-linejoin:round}
+      .v33{fill:none;stroke:#f08c00;stroke-width:4;stroke-linejoin:round}
+      .sns{fill:none;stroke:#8e44ad;stroke-width:3;stroke-dasharray:7 5}
+      .route{fill:none;stroke:#55756a;stroke-width:2.5;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="960" height="640" rx="24" fill="#f2f8f3"/>
+
+  <!-- wires (drawn first, boxes on top) -->
+  <path class="route" d="M194 70H257"/>
+  <path class="bat" d="M460 55H586"/>
+  <path class="gnd" d="M460 92H586"/>
+  <path class="bat" d="M320 110V172"/>
+  <path class="bat" d="M320 236V290H880M160 290H320"/>
+  <path class="gnd" d="M420 110V140H930V540H40"/>
+  <path class="bat" d="M160 290V342"/>
+  <path class="bat" d="M440 290V342"/>
+  <path class="bat" d="M700 290V342"/>
+  <path class="gnd" d="M160 432V540"/>
+  <path class="gnd" d="M700 432V540"/>
+  <path class="v33" d="M40 390H16V212H34"/>
+  <path class="sns" d="M790 387H880V470H230V436"/>
+    <circle cx="440" cy="290" r="6" fill="#d62828"/>
+  <circle cx="700" cy="290" r="6" fill="#d62828"/>
+  <circle cx="160" cy="540" r="6" fill="#2b2f2d"/>
+  <circle cx="700" cy="540" r="6" fill="#2b2f2d"/>
+
+  <!-- boxes -->
+  <g fill="#fff" stroke="#bed6c8" stroke-width="1.5">
+    <rect x="24" y="30" width="170" height="80" rx="16"/>
+    <rect x="260" y="20" width="200" height="90" rx="16" fill="#174b3c"/>
+    <rect x="590" y="30" width="230" height="80" rx="16"/>
+    <rect x="250" y="172" width="140" height="64" rx="14"/>
+    <rect x="34" y="172" width="150" height="80" rx="16" fill="#fff4e0" stroke="#f3c27a"/>
+    <rect x="40" y="342" width="232" height="90" rx="16"/>
+    <rect x="330" y="342" width="220" height="90" rx="16"/>
+    <rect x="610" y="342" width="180" height="90" rx="16"/>
+  </g>
+
+  <!-- labels -->
+  <text x="109" y="66" class="name">USB-C</text>
+  <text x="109" y="90">charging input</text>
+  <text x="360" y="58" style="font-size:21px;font-weight:bold;fill:white">TP4056</text>
+  <text x="360" y="84" style="fill:#cef3da">charger + protection</text>
+  <text x="705" y="66" class="name">18650 cell</text>
+  <text x="705" y="90">in holder, 3.0–4.2 V</text>
+  <text x="523" y="47" class="small" style="fill:#d62828">B+ (red)</text>
+  <text x="523" y="84" class="small" style="fill:#2b2f2d">B− (black)</text>
+  <text x="320" y="200" class="name" style="font-size:18px">Slide switch</text>
+  <text x="320" y="223" class="small">POWER</text>
+  <text x="332" y="135" class="small left" style="fill:#d62828">OUT+</text>
+  <text x="432" y="132" class="small left" style="fill:#2b2f2d">OUT−</text>
+  <text x="896" y="282" class="small" style="fill:#d62828;font-weight:bold">BAT+</text>
+  <text x="590" y="281" class="small" style="fill:#d62828">battery line after the switch</text>
+
+  <text x="109" y="206" class="name" style="font-size:18px">TTP223</text>
+  <text x="109" y="230" class="small">touch sensor VCC</text>
+  <text x="26" y="306" class="small left" style="fill:#c46f00">3V3</text>
+
+  <text x="156" y="378" class="name" style="font-size:18px">ESP32-C3 SuperMini</text>
+  <text x="156" y="402" class="small">“5V” pin → regulator</text>
+  <text x="156" y="421" class="small">→ “3V3” pin</text>
+  <text x="440" y="378" class="name" style="font-size:18px">RGB LED</text>
+  <text x="440" y="402" class="small">common anode</text>
+  <text x="440" y="421" class="small">cathodes → resistors → GPIO5/6/7</text>
+  <text x="700" y="378" class="name" style="font-size:18px">Divider</text>
+  <text x="700" y="402" class="small">100 kΩ + 100 kΩ</text>
+  <text x="700" y="421" class="small">middle point → GPIO0</text>
+  <text x="560" y="492" class="small" style="fill:#8e44ad">battery sense: half the battery voltage to GPIO0</text>
+
+  <text x="480" y="566" class="small" style="fill:#2b2f2d;font-weight:bold">GND — common ground for everything</text>
+
+  <!-- notes -->
+  <g class="small left">
+    <text x="40" y="598" class="small left" style="fill:#b3261e">⚠ Power the TTP223 from 3V3, never from BAT+ (4.2 V on its output would damage the ESP32).</text>
+    <text x="40" y="622" class="small left" style="fill:#b3261e">⚠ Switch OFF before plugging USB into the ESP32. Charge through the TP4056’s USB-C.</text>
+  </g>
+</svg>

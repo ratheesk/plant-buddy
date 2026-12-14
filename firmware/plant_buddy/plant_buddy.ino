@@ -8,9 +8,9 @@
  *
  * Controls (touch the plant / electrode):
  *   touch                -> next colour (it then stays on that colour)
- *   hold 3 s             -> turn off (deep sleep)
+ *   hold (a cuddle)      -> nothing special: it never switches off while held
  *   5 quick taps (< 3 s) -> Wi-Fi setup mode (light breathes blue)
- *   no touch 2 min       -> fades out and sleeps
+ *   no touch 2 min       -> fades out and sleeps (counted from when it is let go)
  *   any touch while asleep -> wakes up with the last colour
  *
  * Wi-Fi setup mode:
@@ -20,6 +20,13 @@
  *   setup page opens (if not, browse to http://192.168.4.1).
  *   Green flashes = connected and saved. Red flashes = failed, try again.
  *   Hold the plant for 3 s to cancel setup. It also closes by itself after 5 min.
+ *
+ * Firmware updates (OTA): when awake on Wi-Fi it checks OTA_MANIFEST_URL once per wake.
+ *   A newer version downloads in the background; at the next sleep the plant restarts
+ *   into it with the light off, proves it can reach the cloud, then confirms it.
+ *   If the new firmware crashes or can't get online, the bootloader rolls back.
+ *   The cloud password lives in the plant's flash (copied from secrets.h on a USB
+ *   flash), so the public update file carries no secrets.
  *
  * Cloud (EMQX over MQTT/TLS), topics under plantbuddy/<ID>-<KEY>/ :
  *   state  (retained) {"on":true,"index":1,"rgb":[255,70,0],"batt_mv":3920,"fw":"1.2.0","name":"..."}
@@ -46,16 +53,19 @@
 #include "esp_system.h"
 #include "mqtt_client.h"     // ESP-IDF MQTT client, built into the ESP32 core
 #include "esp_crt_bundle.h"  // trusted root certificates for TLS
+#include "esp_http_client.h"
+#include "esp_https_ota.h"   // firmware updates over HTTPS
+#include "esp_ota_ops.h"
 #include <BLE.h>              // Bluetooth LE (NimBLE), built into the ESP32 core
 #include "setup_page.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
-#error "Copy secrets.example.h to secrets.h and paste the EMQX device password into it"
+#error "Copy secrets.example.h to secrets.h (and paste the EMQX device password into it for a USB flash)"
 #endif
 
-#define FW_VERSION "1.3.0"
+#define FW_VERSION "1.4.0"
 
 // ---------- Pins ----------
 constexpr uint8_t PIN_TOUCH = 3;   // TTP223 I/O (must be GPIO0-5 for deep-sleep wake)
@@ -67,7 +77,8 @@ constexpr uint8_t PIN_B     = 7;   // blue cathode
 // ---------- Settings ----------
 constexpr bool     COMMON_ANODE     = true;
 constexpr uint8_t  BRIGHTNESS       = 255;
-constexpr uint32_t OFF_PRESS_MS     = 3000;
+constexpr uint32_t OFF_PRESS_MS     = 3000;    // hold to cancel Wi-Fi setup (setup mode only)
+constexpr uint32_t TAP_MAX_MS       = 700;     // longer presses are cuddles, not setup taps
 constexpr uint32_t IDLE_SLEEP_MS    = 2UL * 60UL * 1000UL;
 constexpr uint32_t DEBOUNCE_MS      = 50;
 constexpr uint16_t LOW_BATT_MV      = 3300;
@@ -85,6 +96,13 @@ constexpr wifi_power_t WIFI_TX_POWER = WIFI_POWER_8_5dBm;
 
 // Where the phone app will live (GitHub Pages). Used for the pairing link.
 const char* APP_URL = "https://ratheesk.github.io/plant-buddy/";
+
+// Firmware updates: {"version":"1.4.1","url":"https://.../plant_buddy-1.4.1.bin"}
+const char* OTA_MANIFEST_URL = "https://ratheesk.github.io/plant-buddy/firmware/manifest.json";
+const char* OTA_URL_PREFIX   = "https://ratheesk.github.io/plant-buddy/firmware/";  // only download from here
+constexpr uint16_t OTA_MIN_BATT_MV   = 3600;     // don't start an update on a low battery
+constexpr uint32_t OTA_CHECK_DELAY   = 8000;     // after Wi-Fi is up, let the cloud connect first
+constexpr uint32_t OTA_VERIFY_MS     = 30000;    // after an update: time allowed to prove it works
 
 constexpr uint32_t PWM_FREQ = 5000;
 constexpr uint8_t  PWM_BITS = 8;
@@ -151,6 +169,24 @@ void loadIdentity() {
 
 bool hasWifi() { return wifiSsid.length() > 0; }
 
+// Cloud login. A USB flash with a filled-in secrets.h saves it to flash; firmware
+// downloaded over the air is built without a password and uses the saved one.
+String mqHost, mqUser, mqPass;
+
+void loadCloudLogin() {
+  if (strlen(MQTT_PASS) > 0 &&
+      (prefs.getString("mq_pass", "") != MQTT_PASS || prefs.getString("mq_host", "") != MQTT_HOST ||
+       prefs.getString("mq_user", "") != MQTT_USER)) {
+    prefs.putString("mq_host", MQTT_HOST);
+    prefs.putString("mq_user", MQTT_USER);
+    prefs.putString("mq_pass", MQTT_PASS);
+    Serial.println("[mqtt] cloud login from secrets.h saved to flash");
+  }
+  mqHost = prefs.getString("mq_host", MQTT_HOST);
+  mqUser = prefs.getString("mq_user", MQTT_USER);
+  mqPass = prefs.getString("mq_pass", "");
+}
+
 // ---------- LED helpers ----------
 void writeChannel(uint8_t pin, uint8_t value) {
   uint8_t duty = (uint16_t)value * BRIGHTNESS / 255;
@@ -199,6 +235,17 @@ bool batteryLow() {
   return mv < LOW_BATT_MV;
 }
 
+// ---------- Update state (used by goToSleep, details further down) ----------
+enum class Ota : uint8_t { Idle, Checking, Downloading, Ready, Done };
+volatile Ota otaState = Ota::Idle;
+uint32_t     wifiUpAt = 0;
+
+// Survive the software restart into new firmware (not initialised on reset)
+constexpr uint32_t OTA_MAGIC = 0x0B0DDA11;
+RTC_NOINIT_ATTR uint32_t otaRestartMagic;
+RTC_NOINIT_ATTR uint8_t  otaRestartIndex;
+String otaReadyVersion;                 // downloaded and waiting to be installed
+
 // ---------- Touch (debounced) ----------
 bool     touchState    = false;
 uint32_t touchChangeAt = 0;
@@ -224,6 +271,10 @@ void waitForRelease() {
 void goToSleep() {
   savedIndex = colorIndex;
 
+  // Let a running update finish (the light stays on meanwhile)
+  uint32_t t0 = millis();
+  while ((otaState == Ota::Checking || otaState == Ota::Downloading) && millis() - t0 < 120000) delay(100);
+
   fadeTo({0, 0, 0}, 600);
   waitForRelease();  // otherwise the held touch wakes us instantly
 
@@ -231,6 +282,15 @@ void goToSleep() {
   bleStop();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
+
+  if (otaState == Ota::Ready) {        // restart into the new firmware; it checks itself and sleeps
+    prefs.putString("ota_try", otaReadyVersion);
+    otaRestartMagic = OTA_MAGIC;
+    otaRestartIndex = colorIndex;
+    Serial.println("[ota] restarting into the new firmware");
+    Serial.flush();
+    esp_restart();
+  }
 
   for (uint8_t pin : {PIN_R, PIN_G, PIN_B}) {
     ledcDetach(pin);
@@ -258,7 +318,7 @@ volatile int  lastAckId = -1;           // msg id of the last QoS1 publish the b
 bool          mqttRunning = false;
 String        topicBase, willTopic;
 
-bool cloudConfigured() { return strlen(MQTT_PASS) > 0; }
+bool cloudConfigured() { return mqPass.length() > 0; }
 
 void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
   auto* e = (esp_mqtt_event_handle_t)data;
@@ -268,7 +328,7 @@ void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
     case MQTT_EVENT_PUBLISHED:    lastAckId = e->msg_id; break;
     case MQTT_EVENT_ERROR:
       if (e->error_handle && e->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED)
-        Serial.printf("[mqtt] refused (code %d) - check MQTT_USER / MQTT_PASS in secrets.h\n",
+        Serial.printf("[mqtt] refused (code %d) - check the cloud login (secrets.h, then flash over USB)\n",
                       e->error_handle->connect_return_code);
       else
         Serial.println("[mqtt] connection error");
@@ -282,13 +342,13 @@ void mqttStart() {
   if (!mqtt) {
     topicBase = "plantbuddy/" + deviceId + "-" + pairingKey() + "/";
     willTopic = topicBase + "status";
-    static String uri = String("mqtts://") + MQTT_HOST + ":" + MQTT_PORT;
+    static String uri = String("mqtts://") + mqHost + ":" + MQTT_PORT;
     esp_mqtt_client_config_t cfg = {};
     cfg.broker.address.uri = uri.c_str();
     cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
-    cfg.credentials.username = MQTT_USER;
+    cfg.credentials.username = mqUser.c_str();
     cfg.credentials.client_id = deviceId.c_str();
-    cfg.credentials.authentication.password = MQTT_PASS;
+    cfg.credentials.authentication.password = mqPass.c_str();
     cfg.session.keepalive = 30;
     cfg.session.last_will.topic = willTopic.c_str();
     cfg.session.last_will.msg = "offline";
@@ -399,6 +459,126 @@ void bleStop() {
   delay(80);
   BLE.end();
   bleOn = false;
+}
+
+// ---------- Firmware updates over the air ----------
+String otaBadVersion;   // a version that failed its first-start check: never retried
+
+// Before restarting into an update we save its version as "ota_try". If we later run
+// anything else, that update rolled back: remember it so we don't download it again.
+void otaLoadHistory() {
+  String tried = prefs.getString("ota_try", "");
+  if (tried.length() && tried != FW_VERSION) {
+    prefs.putString("ota_bad", tried);
+    prefs.remove("ota_try");
+    Serial.printf("[ota] update %s rolled back, it won't be retried\n", tried.c_str());
+  }
+  otaBadVersion = prefs.getString("ota_bad", "");
+}
+// The Arduino core would accept a new image as soon as it starts; we confirm it
+// ourselves once it has reached the cloud (see markAppValid()).
+bool verifyRollbackLater() { return true; }
+
+bool appPendingVerify() {
+  esp_ota_img_states_t st;
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK &&
+         st == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+void markAppValid() {
+  if (appPendingVerify()) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    prefs.remove("ota_try");
+    Serial.printf("[ota] firmware %s confirmed\n", FW_VERSION);
+  }
+}
+
+// "1.10.2" > "1.9.9"
+bool versionNewer(const String& a, const char* b) {
+  int x[3] = {0, 0, 0}, y[3] = {0, 0, 0};
+  sscanf(a.c_str(), "%d.%d.%d", &x[0], &x[1], &x[2]);
+  sscanf(b, "%d.%d.%d", &y[0], &y[1], &y[2]);
+  for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
+  return false;
+}
+
+String jsonString(const String& body, const char* key) {
+  String k = String("\"") + key + "\"";
+  int i = body.indexOf(k);
+  if (i < 0) return "";
+  i = body.indexOf('"', body.indexOf(':', i + k.length()) + 1);
+  int j = body.indexOf('"', i + 1);
+  return (i < 0 || j < 0) ? "" : body.substring(i + 1, j);
+}
+
+String httpsGetSmall(const char* url) {
+  esp_http_client_config_t cfg = {};
+  cfg.url = url;
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
+  cfg.timeout_ms = 10000;
+  esp_http_client_handle_t c = esp_http_client_init(&cfg);
+  String body;
+  if (esp_http_client_open(c, 0) == ESP_OK && esp_http_client_fetch_headers(c) >= 0 &&
+      esp_http_client_get_status_code(c) == 200) {
+    char buf[257];
+    int n;
+    while (body.length() < 1024 && (n = esp_http_client_read(c, buf, 256)) > 0) {
+      buf[n] = 0;
+      body += buf;
+    }
+  }
+  esp_http_client_close(c);
+  esp_http_client_cleanup(c);
+  return body;
+}
+
+void otaTask(void*) {
+  String manifest = httpsGetSmall(OTA_MANIFEST_URL);
+  String ver = jsonString(manifest, "version");
+  String url = jsonString(manifest, "url");
+  if (ver.isEmpty() || !url.startsWith(OTA_URL_PREFIX)) {
+    Serial.println("[ota] no valid manifest");
+    otaState = Ota::Done;
+  } else if (ver == otaBadVersion) {
+    Serial.printf("[ota] %s failed before, skipping\n", ver.c_str());
+    otaState = Ota::Done;
+  } else if (!versionNewer(ver, FW_VERSION)) {
+    Serial.printf("[ota] up to date (%s, latest %s)\n", FW_VERSION, ver.c_str());
+    otaState = Ota::Done;
+  } else {
+    Serial.printf("[ota] downloading %s -> %s\n", FW_VERSION, ver.c_str());
+    otaState = Ota::Downloading;
+    esp_http_client_config_t http = {};
+    http.url = url.c_str();
+    http.crt_bundle_attach = esp_crt_bundle_attach;
+    http.timeout_ms = 15000;
+    http.keep_alive_enable = true;
+    esp_https_ota_config_t cfg = {};
+    cfg.http_config = &http;
+    esp_err_t err = esp_https_ota(&cfg);       // writes the other slot, checks the image, sets it to boot
+    if (err == ESP_OK) {
+      Serial.printf("[ota] %s ready, installs at the next sleep\n", ver.c_str());
+      otaReadyVersion = ver;
+      otaState = Ota::Ready;
+    } else {
+      Serial.printf("[ota] update failed: %s\n", esp_err_to_name(err));
+      otaState = Ota::Done;
+    }
+  }
+  vTaskDelete(nullptr);
+}
+
+// Called from loop(): once per wake, a little after Wi-Fi is up.
+void otaMaybeStart() {
+  if (otaState != Ota::Idle || wifiUpAt == 0 || millis() - wifiUpAt < OTA_CHECK_DELAY) return;
+  uint16_t mv = batteryMilliVolts();
+  if (HAS_BATT_DIVIDER && mv >= 2500 && mv < OTA_MIN_BATT_MV) {
+    Serial.printf("[ota] battery %u mV - skipping the update check\n", mv);
+    otaState = Ota::Done;
+    return;
+  }
+  otaState = Ota::Checking;
+  if (xTaskCreate(otaTask, "ota", 10240, nullptr, 1, nullptr) != pdPASS) otaState = Ota::Done;
 }
 
 // ---------- Normal Wi-Fi (background, never blocks the light) ----------
@@ -664,6 +844,35 @@ void setupLoop() {
   delay(2);
 }
 
+// ---------- First start after an update ----------
+// Light off, no Bluetooth: join Wi-Fi, reach the cloud, report the new version, then
+// confirm the image and go back to sleep. If it can't, the image stays unconfirmed
+// and the bootloader rolls back to the previous firmware at the next wake.
+void verifyNewFirmware() {
+  Serial.printf("\n[ota] started firmware %s, checking it\n", FW_VERSION);
+  bool ok = false;
+  if (hasWifi()) {
+    startWifiBackground();
+    uint32_t t0 = millis();
+    while (millis() - t0 < OTA_VERIFY_MS) {
+      if (WiFi.status() == WL_CONNECTED) {
+        if (!cloudConfigured()) { ok = true; break; }
+        mqttStart();
+        if (mqttUp) { ok = true; break; }
+      }
+      delay(50);
+    }
+  }
+  if (ok) {
+    markAppValid();
+    delay(300);                         // let the connect settle before publishing
+  } else {
+    Serial.println("[ota] new firmware could not get online - it will roll back");
+  }
+  savedIndex = colorIndex;
+  goToSleep();                          // publishes state (new "fw") + asleep, then sleeps
+}
+
 // ---------- Main ----------
 uint8_t  tapCount = 0;
 uint32_t firstTapAt = 0;
@@ -680,6 +889,15 @@ void setup() {
   showColor({0, 0, 0});
 
   loadIdentity();
+  loadCloudLogin();
+  otaLoadHistory();
+
+  if (otaRestartMagic == OTA_MAGIC && esp_reset_reason() == ESP_RST_SW) {
+    otaRestartMagic = 0;
+    colorIndex = otaRestartIndex % PALETTE_SIZE;
+    verifyNewFirmware();                // never returns: confirms (or not) and sleeps
+  }
+  otaRestartMagic = 0;
 
   colorIndex = savedIndex % PALETTE_SIZE;
   poweredOn = esp_reset_reason() != ESP_RST_DEEPSLEEP;   // switch on / reset, not a wake from sleep
@@ -707,24 +925,30 @@ void loop() {
   if (mode == Mode::Setup) { setupLoop(); return; }
 
   if (touched()) {
+    // Holding (a cuddle) never switches it off; the colour changes when it is let go.
     uint32_t pressStart = millis();
     while (touched()) {
-      if (millis() - pressStart >= OFF_PRESS_MS) goToSleep();
+      lastActivity = millis();
+      otaMaybeStart();
       delay(10);
     }
-    // count quick taps for the setup gesture
     uint32_t now = millis();
-    if (tapCount == 0 || now - firstTapAt > SETUP_TAP_WINDOW) {
-      tapCount = 0;
-      firstTapAt = now;
-      burstStartIndex = colorIndex;
-    }
-    tapCount++;
-    if (tapCount >= SETUP_TAPS) {
-      tapCount = 0;
-      flash({0, 0, 255}, 2);
-      enterSetup(burstStartIndex);      // come back to the colour from before the taps
-      return;
+    if (now - pressStart > TAP_MAX_MS) {
+      tapCount = 0;                     // a cuddle, not part of the setup taps
+    } else {
+      // count quick taps for the setup gesture
+      if (tapCount == 0 || now - firstTapAt > SETUP_TAP_WINDOW) {
+        tapCount = 0;
+        firstTapAt = now;
+        burstStartIndex = colorIndex;
+      }
+      tapCount++;
+      if (tapCount >= SETUP_TAPS) {
+        tapCount = 0;
+        flash({0, 0, 255}, 2);
+        enterSetup(burstStartIndex);    // come back to the colour from before the taps
+        return;
+      }
     }
 
     colorIndex = (colorIndex + 1) % PALETTE_SIZE;
@@ -739,6 +963,7 @@ void loop() {
     mqttFresh = false;
     publish("status", "online", 1, true);
     publishState(true);
+    markAppValid();
     Serial.printf("[mqtt] connected, publishing to %s*\n", topicBase.c_str());
   }
 
@@ -746,10 +971,11 @@ void loop() {
   if (hasWifi() && !wifiReported) {
     if (WiFi.status() == WL_CONNECTED) {
       wifiReported = true;
+      wifiUpAt = millis();
       Serial.printf("[wifi] connected to \"%s\", IP %s, RSSI %d\n",
                     wifiSsid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
       if (cloudConfigured()) mqttStart();
-      else Serial.println("[mqtt] MQTT_PASS is empty in secrets.h - cloud disabled");
+      else Serial.println("[mqtt] no cloud login saved (flash once over USB with secrets.h) - cloud disabled");
     } else if (poweredOn && !bootFallbackDone && millis() - wifiStartedAt > WIFI_BOOT_WAIT_MS) {
       bootFallbackDone = true;          // only once, right after the switch is turned on
       Serial.println("[wifi] saved network not reachable -> setup");
@@ -757,6 +983,8 @@ void loop() {
       return;
     }
   }
+
+  otaMaybeStart();
 
   if (millis() - lastActivity >= IDLE_SLEEP_MS) {
     if (batteryLow()) lowBatteryWarning();

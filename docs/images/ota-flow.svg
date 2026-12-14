@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" role="img" aria-labelledby="title desc">
+  <title id="title">Plant Buddy firmware update flow</title>
+  <desc id="desc">Awake on Wi-Fi, the plant fetches firmware/manifest.json. If the version is newer, not known to have failed, and the battery is at least 3.6 V, it downloads the update in the background; otherwise it keeps its current firmware. At the next sleep it restarts into the new firmware with the light off. If it reaches the cloud within 30 seconds it confirms the update, reports the new version and sleeps. If not, it stays unconfirmed, the bootloader rolls back at the next wake, and that version is marked bad.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1 1 7 4 1 7" fill="none" stroke="#55756a" stroke-width="1.6"/>
+    </marker>
+    <style>
+      text{font:16px Arial,sans-serif;text-anchor:middle;fill:#35564d}
+      .name{font-size:18px;font-weight:bold;fill:#123e31}
+      .small{font-size:14px}
+      .yes{font-size:14px;font-weight:bold;fill:#2f7d4f}
+      .no{font-size:14px;font-weight:bold;fill:#b3261e}
+      .route{fill:none;stroke:#55756a;stroke-width:2.5;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="960" height="480" rx="24" fill="#f2f8f3"/>
+
+  <text x="40" y="34" class="small" style="text-anchor:start;font-weight:bold;fill:#2f7d4f">WHILE AWAKE</text>
+  <text x="130" y="262" class="small" style="text-anchor:start;font-weight:bold;fill:#2f7d4f">AT THE NEXT SLEEP</text>
+
+  <g class="route">
+    <path d="M194 90H227"/>
+    <path d="M420 90H457"/>
+    <path d="M670 90H701"/>
+    <path d="M565 130V157"/>
+    <path d="M824 130V232H109V277"/>
+    <path d="M194 320H227"/>
+    <path d="M460 320H497"/>
+    <path d="M690 306H710V285H727"/>
+    <path d="M690 334H710V397H727"/>
+  </g>
+
+  <g fill="#fff" stroke="#bed6c8" stroke-width="1.5">
+    <rect x="24" y="50" width="170" height="80" rx="16"/>
+    <rect x="230" y="50" width="190" height="80" rx="16"/>
+    <rect x="460" y="50" width="210" height="80" rx="16" fill="#fff4e0" stroke="#f3c27a" stroke-dasharray="6 4"/>
+    <rect x="704" y="50" width="240" height="80" rx="16" fill="#174b3c"/>
+    <rect x="460" y="160" width="210" height="50" rx="14" fill="#eef1ef"/>
+    <rect x="24" y="280" width="170" height="80" rx="16"/>
+    <rect x="230" y="280" width="230" height="80" rx="16"/>
+    <rect x="500" y="280" width="190" height="80" rx="16" fill="#fff4e0" stroke="#f3c27a" stroke-dasharray="6 4"/>
+    <rect x="730" y="245" width="206" height="80" rx="16" fill="#d5f4d9" stroke="#9bceaa"/>
+    <rect x="730" y="350" width="206" height="104" rx="16" fill="#fde8e6" stroke="#efb3ab"/>
+  </g>
+
+  <text x="109" y="85" class="name">Awake on</text>
+  <text x="109" y="108" class="name">Wi-Fi</text>
+  <text x="325" y="85" class="name">Fetch</text>
+  <text x="325" y="108" class="small">firmware/manifest.json</text>
+  <text x="565" y="82" class="name">Newer version?</text>
+  <text x="565" y="104" class="small">not known-bad,</text>
+  <text x="565" y="121" class="small">battery ≥ 3.6 V</text>
+  <text x="824" y="80" class="name" style="fill:#fff">Download in</text>
+  <text x="824" y="101" class="name" style="fill:#fff">background</text>
+  <text x="824" y="121" class="small" style="fill:#cef3da">idle slot, image checked</text>
+  <text x="686" y="80" class="yes">yes</text>
+  <text x="578" y="148" class="no" style="text-anchor:start">no</text>
+  <text x="565" y="190" class="small">keep the current firmware</text>
+
+  <text x="109" y="315" class="name">Next sleep</text>
+  <text x="109" y="338" class="small">2 min after a touch</text>
+  <text x="345" y="315" class="name">Restart into it</text>
+  <text x="345" y="338" class="small">light off, no Bluetooth</text>
+  <text x="595" y="312" class="name">Reached the</text>
+  <text x="595" y="334" class="name">cloud in 30 s?</text>
+  <text x="704" y="292" class="yes" style="text-anchor:end">yes</text>
+  <text x="704" y="380" class="no" style="text-anchor:end">no</text>
+  <text x="833" y="279" class="name">Confirm update</text>
+  <text x="833" y="302" class="small">report the new version,</text>
+  <text x="833" y="319" class="small">then sleep</text>
+  <text x="833" y="380" class="name">Not confirmed</text>
+  <text x="833" y="403" class="small">bootloader rolls back</text>
+  <text x="833" y="420" class="small">at the next wake;</text>
+  <text x="833" y="437" class="small">version marked bad</text>
+</svg>

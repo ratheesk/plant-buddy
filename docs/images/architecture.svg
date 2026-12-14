@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-labelledby="title desc">
+  <title id="title">Plant Buddy system overview</title>
+  <desc id="desc">Inside the ESP32-C3: the TTP223 touch feeds the touch logic, which drives the RGB LED and three services: the Wi-Fi setup portal used by a phone browser during first setup, the MQTT client that talks to EMQX Cloud over TLS, and the Bluetooth LE peripheral read by the app nearby. The app connects to EMQX over secure WebSockets and is served by GitHub Pages, which also serves firmware updates to the plant over HTTPS.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1 1 7 4 1 7" fill="none" stroke="#55756a" stroke-width="1.6"/>
+    </marker>
+    <style>
+      text{font:16px Arial,sans-serif;text-anchor:middle;fill:#35564d}
+      .name{font-size:19px;font-weight:bold;fill:#123e31}
+      .small{font-size:14px}
+      .route{fill:none;stroke:#55756a;stroke-width:2.5;marker-end:url(#arrow)}
+      .ota{fill:none;stroke:#2f7d4f;stroke-width:2.5;stroke-dasharray:8 6;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="960" height="540" rx="24" fill="#f2f8f3"/>
+
+  <!-- the plant -->
+  <rect x="24" y="24" width="900" height="214" rx="20" fill="#e6f2ea" stroke="#9bceaa" stroke-width="2"/>
+  <text x="44" y="48" class="small" style="text-anchor:start;font-weight:bold;fill:#2f7d4f">PLANT BUDDY · ESP32-C3</text>
+
+  <g class="route">
+    <path d="M260 92H377"/>
+    <path d="M580 92H697"/>
+    <path d="M480 124V136H180V153"/>
+    <path d="M480 136V153"/>
+    <path d="M480 136H780V153"/>
+    <path d="M180 226V313"/>
+    <path d="M480 226V313"/>
+    <path d="M780 226V313"/>
+    <path d="M600 352H657"/>
+    <path d="M780 455V395"/>
+  </g>
+  <path class="ota" d="M900 487H948V112H927"/>
+
+  <g fill="#fff" stroke="#bed6c8" stroke-width="1.5">
+    <rect x="60" y="60" width="200" height="64" rx="14"/>
+    <rect x="380" y="60" width="200" height="64" rx="14" fill="#174b3c"/>
+    <rect x="700" y="60" width="200" height="64" rx="14"/>
+    <rect x="60" y="156" width="240" height="70" rx="14"/>
+    <rect x="360" y="156" width="240" height="70" rx="14"/>
+    <rect x="660" y="156" width="240" height="70" rx="14"/>
+    <rect x="60" y="316" width="240" height="76" rx="16"/>
+    <rect x="360" y="316" width="240" height="76" rx="16" fill="#e2f1ff" stroke="#afcfe6"/>
+    <rect x="660" y="316" width="240" height="76" rx="16" fill="#d5f4d9" stroke="#9bceaa"/>
+    <rect x="660" y="458" width="240" height="60" rx="14"/>
+  </g>
+
+  <text x="160" y="88" class="name">TTP223</text>
+  <text x="160" y="110" class="small">touch on the plant</text>
+  <text x="480" y="88" class="name" style="fill:#fff">Touch logic</text>
+  <text x="480" y="110" class="small" style="fill:#cef3da">colours, sleep, updates</text>
+  <circle cx="770" cy="80" r="7" fill="#ef7277"/><circle cx="790" cy="80" r="7" fill="#4aba76"/><circle cx="810" cy="80" r="7" fill="#5d97ee"/>
+  <text x="800" y="110" class="small">RGB LED (PWM)</text>
+
+  <text x="180" y="185" class="name">Setup portal</text>
+  <text x="180" y="208" class="small">hotspot, 192.168.4.1</text>
+  <text x="480" y="185" class="name">MQTT client</text>
+  <text x="480" y="208" class="small">TLS, port 8883</text>
+  <text x="780" y="185" class="name">BLE peripheral</text>
+  <text x="780" y="208" class="small">read + notify</text>
+
+  <text x="168" y="276" class="small" style="text-anchor:end">plant's own Wi-Fi</text>
+  <text x="492" y="276" class="small" style="text-anchor:start">MQTT over TLS</text>
+  <text x="792" y="276" class="small" style="text-anchor:start">Bluetooth LE (nearby)</text>
+  <text x="628" y="342" class="small">WSS</text>
+  <text x="628" y="370" class="small">:8084</text>
+
+  <text x="180" y="348" class="name">Phone browser</text>
+  <text x="180" y="372" class="small">first-time Wi-Fi setup</text>
+  <text x="480" y="348" class="name">EMQX Cloud</text>
+  <text x="480" y="372" class="small">Serverless MQTT broker</text>
+  <text x="780" y="348" class="name">Plant Buddy app</text>
+  <text x="780" y="372" class="small">installable PWA</text>
+
+  <text x="780" y="484" class="name" style="font-size:17px">GitHub Pages</text>
+  <text x="780" y="505" class="small">app + firmware updates</text>
+  <text x="768" y="430" class="small" style="text-anchor:end">serves the app</text>
+  <text x="938" y="300" class="small" style="fill:#2f7d4f" transform="rotate(-90 938 300)">firmware updates over HTTPS</text>
+</svg>

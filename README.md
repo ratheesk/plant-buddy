@@ -27,12 +27,13 @@ follows the lamp's colour and who falls asleep when the lamp does.
 
 ## Features
 
-- **Touch the plant** to step through 10 colours; hold 3 s to switch off; it sleeps by itself after 2 minutes.
+- **Touch the plant** to step through 10 colours; cuddle it as long as you like; it sleeps by itself 2 minutes after the last touch.
 - **Runs on an 18650 cell** charged over USB-C, with a low-battery warning and deep sleep between uses.
 - **Wi-Fi setup from your phone**: the plant opens its own hotspot with a setup page, no app or cable needed.
 - **Live in the app from anywhere** through a free EMQX Cloud MQTT broker (TLS), or **over Bluetooth** when you are nearby with no internet.
 - **Animated buddy**: the outfit takes the lamp's colour, hops when the plant is touched, curls up asleep when the lamp sleeps. Pick from 4 outfits, 6 hairstyles and 2 glow styles.
 - **Installable web app (PWA)** that works offline and asks before updating itself.
+- **Firmware updates over the air**: plants fetch new firmware from GitHub Pages and install it while asleep, with automatic rollback.
 - **Printable enclosure** with a screwless twist lock: parametric [OpenSCAD](https://openscad.org/) model plus ready-to-print STLs.
 
 ## How it works

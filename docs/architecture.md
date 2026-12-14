@@ -2,24 +2,7 @@
 
 ## Overview
 
-```
- ┌───────────────── Plant Buddy (ESP32-C3) ─────────────────┐
- │ TTP223 touch ─► touch logic ─► RGB LED (PWM)             │
- │                    │                                     │
- │       ┌────────────┼──────────────┐                      │
- │       ▼            ▼              ▼                      │
- │  Setup portal   MQTT client     BLE peripheral           │
- │  (hotspot,      (TLS 8883)      (NimBLE, read/notify)    │
- │   192.168.4.1)                                           │
- └───────┬────────────┬──────────────┬──────────────────────┘
-         │            │              │ Bluetooth LE (nearby)
-   phone browser      ▼              ▼
-   (first setup)  EMQX Cloud    ┌──────────────────────────┐
-                  Serverless ──►│ Plant Buddy app (PWA)    │
-                  (WSS 8084)    │ GitHub Pages, offline-   │
-                                │ capable, installable     │
-                                └──────────────────────────┘
-```
+![System overview: inside the ESP32-C3, touch logic drives the RGB LED and three services: the Wi-Fi setup portal (used by a phone browser for first setup), the MQTT client (TLS to EMQX Cloud) and the BLE peripheral (read by the app nearby). The app talks to EMQX over secure WebSockets and is served by GitHub Pages, which also serves firmware updates to the plant.](images/architecture.svg)
 
 - **The plant is the source of truth.** It reports; nothing in the cloud or app can change its colour.
 - **Cloud path:** works from anywhere. Plant ⇄ broker over MQTT/TLS, app ⇄ broker over MQTT on secure WebSockets.
@@ -34,9 +17,33 @@
 2. **Wake from sleep** (touch): restore the last colour, start Wi-Fi + MQTT + BLE in the background. Touch handling
    never waits for the network.
 3. **Each touch:** next colour; publish `touch` and the new `state`; notify BLE.
-4. **Sleep** (hold 3 s or 2 min idle): publish `status = asleep` and `state.on = false`, stop BLE, fade out,
-   deep sleep with wake-on-touch on GPIO3.
+4. **Sleep** (2 min after the last touch is released; holding never switches it off): publish `status = asleep`
+   and `state.on = false`, stop BLE, fade out, deep sleep with wake-on-touch on GPIO3. If a firmware update
+   has been downloaded, restart into it instead (see below).
 5. **Lost power / out of range:** the broker publishes the last will, `status = offline`.
+
+## Firmware updates (OTA)
+
+![Update flow: while awake on Wi-Fi the plant fetches the manifest; if the version is newer, not known-bad and the battery is at least 3.6 V it downloads in the background, otherwise it keeps its firmware. At the next sleep it restarts into the update with the light off; if it reaches the cloud within 30 s it confirms and reports the new version, otherwise the bootloader rolls back at the next wake and the version is marked bad.](images/ota-flow.svg)
+
+- **Hosting:** the Pages workflow compiles `firmware/plant_buddy` with the pinned core and publishes
+  `firmware/plant_buddy-<version>.bin` and `firmware/manifest.json`:
+
+  ```json
+  {"version":"1.4.0","url":"https://ratheesk.github.io/plant-buddy/firmware/plant_buddy-1.4.0.bin","size":1679303,"sha256":"…"}
+  ```
+
+  To release, bump `FW_VERSION` in `plant_buddy.ino` and push to `main`. Plants compare versions numerically
+  (`major.minor.patch`) and only install newer ones.
+- **No secrets in the binary:** it is built from `secrets.example.h` (no password). Each plant keeps its cloud
+  login in NVS (`mq_host`, `mq_user`, `mq_pass`), saved from `secrets.h` the first time it is flashed over USB.
+- **Integrity:** downloads only over HTTPS (certificate bundle) and only from the `…/plant-buddy/firmware/` URL
+  prefix. The ESP-IDF OTA code checks the image (header, chip, appended SHA-256) before it can boot.
+  Images are not signed, so the GitHub account is the trust anchor.
+- **Rollback:** the bootloader has rollback enabled. The firmware defers confirmation (`verifyRollbackLater()`),
+  and only confirms after the first start reaches the broker. A crash or no connectivity leaves it unconfirmed, so
+  the next boot returns to the previous slot.
+- **Partition layout:** Minimal SPIFFS: two 1.9 MB app slots. The firmware is about 1.7 MB.
 
 ## Identity and pairing
 
@@ -66,7 +73,7 @@ All topics live under **`plantbuddy/<DEVICE_ID>-<PAIRING_KEY>/`**:
 `state` payload:
 
 ```json
-{"on":true,"index":1,"rgb":[255,70,0],"batt_mv":3920,"fw":"1.3.0","name":"Kitchen basil"}
+{"on":true,"index":1,"rgb":[255,70,0],"batt_mv":3920,"fw":"1.4.0","name":"Kitchen basil"}
 ```
 
 | Field | Meaning |
@@ -123,6 +130,8 @@ while messages arrive. Details: [app.md](app.md).
 | Injected HTML through a plant name or Wi-Fi name | Escaped on the setup page; validated/escaped in the app |
 | A malicious pairing link | Only fills in the form; adding needs a tap, replacing a key shows a warning |
 | Secrets in the repo | `secrets.h` is git-ignored; only `secrets.example.h` is committed |
+| Secrets in the public firmware file | OTA builds contain no password; plants keep theirs in flash |
+| A tampered or broken update | HTTPS from a fixed URL prefix, image validation, and automatic rollback if the new firmware can't start and reach the cloud |
 
 **Known limitation:** every phone shares one app login, which may subscribe to `plantbuddy/#`. Someone holding the
 app password and an MQTT tool can read every plant on that broker. Share it only with trusted people. Per-device
@@ -130,5 +139,4 @@ logins would close this and are a possible future improvement.
 
 ## Possible next steps
 
-- Firmware updates over Wi-Fi (the Minimal SPIFFS partition layout already has two app slots for it).
 - Per-plant broker credentials.

@@ -43,6 +43,14 @@
 | "GATT Server is disconnected" | The plant went to sleep or out of range. The app retries every 5 s while the screen is open. |
 | Connected on a computer before, now not found | Another device may still hold a connection; turn its Bluetooth off, or switch the plant off and on. |
 
+## Firmware updates (over the air)
+
+| Problem | Fix |
+|---|---|
+| Plant info still shows the old version | Updates are checked when the plant is awake on Wi-Fi and installed at its next sleep. Touch it, wait 2 minutes for it to sleep, then touch it again. |
+| Never updates | Battery must be above 3.6 V (charge it); the plant needs internet through Wi-Fi. A version that failed once is skipped until a newer one is published. |
+| Lost its cloud connection after an update | It never had a saved cloud login: flash it once over USB with `secrets.h` filled in (see [firmware.md](firmware.md#3-secrets)). |
+
 ## Firmware upload
 
 | Problem | Fix |
