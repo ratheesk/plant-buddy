@@ -248,16 +248,26 @@ export class Buddy {
       c.fillText("z", 93 + 32 * f + 6 * Math.sin(f * 6), -32 - 101 * f);
     }
     c.globalAlpha = 1;
-    // hearts
-    for (const side of [-1, 1]) {
-      const f = wave(side === 1 ? 0.52 : 0.88, side === 1 ? 1.45 : 1.81);
+    // Two little flurries, one for each squeeze. Keep the centre clear for the smile.
+    if (active) for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? -1 : 1;
+      const lane = Math.floor(i / 2) % 3;
+      const start = 0.28 + (i % 6) * 0.061 + (i >= 6 ? 0.54 : 0);
+      const f = (t - start) / (1.04 - lane * 0.045);
       if (f <= 0 || f >= 1) continue;
+      const sway = Math.sin(f * Math.PI * 2 + i * 1.7);
+      const size = (1.28 - lane * 0.26) * (0.65 + 0.45 * Math.sin(Math.PI * f));
+      const colour = ["#ff789d", "#ffb5cd", "#ff9090"][i % 3];
       c.save();
-      c.translate(side * (116 + 16 * f), -10 - 65 * f);
-      c.rotate(0.23 * side);
-      c.globalAlpha = Math.sin(Math.PI * f);
-      c.scale(0.7 + f * 0.4, 0.7 + f * 0.4);
-      this.path("M0 10 C-24 -6 -8 -18 0 -8 C8 -18 24 -6 0 10", "#ff98ac");
+      c.translate(side * (116 + lane * 27 + 15 * Math.sin(Math.PI * f) + 9 * sway),
+        22 - f * (222 - lane * 26));
+      c.rotate(side * (0.18 + 0.29 * sway));
+      c.globalAlpha = smooth(f, 0, 0.16) * (1 - smooth(f, 0.65, 1));
+      c.scale(size, size);
+      c.shadowBlur = 12 * K;
+      c.shadowColor = colour;
+      this.path("M0 10 C-24 -6 -8 -18 0 -8 C8 -18 24 -6 0 10", colour);
+      c.shadowBlur = 0;
       this.oval(-6, -6, 2, 2, "#fff1e2");
       c.restore();
     }
