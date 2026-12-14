@@ -18,7 +18,7 @@ export default defineConfig({
       // "Update" (src/updates.ts registers the worker itself, hence injectRegister: null).
       registerType: "prompt",
       injectRegister: null,
-      includeAssets: ["icons/apple-touch-icon.png", "icons/favicon.svg"],
+      includeAssets: ["icons/buddy-apple-touch-icon.png", "icons/favicon.png"],
       manifest: {
         name: "Plant Buddy",
         short_name: "Plant Buddy",
@@ -29,9 +29,9 @@ export default defineConfig({
         background_color: "#0f1a12",
         theme_color: "#0f1a12",
         icons: [
-          { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
-          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
-          { src: "icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          { src: "icons/buddy-icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icons/buddy-icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "icons/buddy-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
       workbox: {
