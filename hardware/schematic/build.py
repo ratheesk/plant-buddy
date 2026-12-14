@@ -1,9 +1,9 @@
 """Build the Plant Buddy circuit document (HTML + PDF).
 
-    py docs/build.py
+    py hardware/schematic/build.py
 
-Writes docs/out/plant-buddy-circuit.html, then prints it to
-docs/out/Plant-Buddy-Circuit.pdf with headless Chrome/Edge.
+Writes hardware/schematic/plant-buddy-circuit.html, then prints it to
+hardware/schematic/Plant-Buddy-Circuit.pdf with headless Chrome/Edge.
 The schematic is hand-placed inline SVG, so every coordinate lives here.
 """
 import os
@@ -13,7 +13,7 @@ import sys
 from datetime import date
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "out")
+OUT = HERE
 HTML = os.path.join(OUT, "plant-buddy-circuit.html")
 PDF = os.path.join(OUT, "Plant-Buddy-Circuit.pdf")
 

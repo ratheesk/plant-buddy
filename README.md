@@ -1,111 +1,85 @@
 # Plant Buddy 🌱💡
 
-Touch the plant and the light changes colour.
+**Touch your plant and the lamp under it changes colour. Your phone shows it live, as an animated little buddy.**
 
-A wire from a TTP223 touch sensor goes to the plant, so the whole plant acts as the touch button.
-An ESP32-C3 reads the touches and drives an RGB LED. It runs from an 18650 cell that charges over USB-C.
+Plant Buddy is a battery-powered lamp that sits under a glass vase. A thin wire runs from
+a touch sensor to the plant, so the whole plant becomes the button. An ESP32-C3 lights
+an RGB LED, reports every touch to the cloud over Wi-Fi (or straight to a nearby phone
+over Bluetooth), and the Plant Buddy web app turns that into a character whose outfit
+follows the lamp's colour and who falls asleep when the lamp does.
 
-## Controls
+<p align="center">
+  <img src="docs/images/app-buddy-asleep.jpg" width="240" alt="The buddy asleep in an orange outfit">
+  <img src="docs/images/app-menu.jpg" width="240" alt="Game-style icon menu">
+  <img src="docs/images/app-wardrobe.jpg" width="240" alt="Wardrobe with outfits and hairstyles">
+</p>
+<p align="center">
+  <img src="hardware/enclosure/renders/round_assembly.png" width="300" alt="3D-printed base with the vase on top">
+</p>
 
-| Touch | Result |
-|---|---|
-| Touch (shorter than 3 s) | Next colour, then it stays (red → orange → yellow → green → mint → sky → blue → purple → pink → white) |
-| Hold 3 s | Off (deep sleep) |
-| No touch for 2 min | Fades out and sleeps |
-| Touch while asleep | Wakes up with the last colour |
-| Battery low (< 3.3 V) | Blinks red 3× and sleeps. Charge it. |
+**App:** https://ratheesk.github.io/plant-buddy/ (install it from the browser as an app)
 
-## Parts
+## Features
 
-| Part | Qty | Notes |
-|---|---|---|
-| ESP32-C3 SuperMini | 1 | |
-| TTP223 touch module | 1 | Leave jumpers A/B open (momentary, active-high) |
-| TP4056 Type-C charger, **protected (6 pads: B+ B− OUT+ OUT−)** | 1 | |
-| 18650 3.7 V 2300 mAh cell | 1 | |
-| 1× 18650 holder | 1 | |
-| 5 mm RGB LED, **common anode**, diffused | 1 | |
-| Resistors: 150 Ω (red), 68 Ω ×2 (green, blue) | 3 | LED current limit |
-| Resistors: 100 kΩ | 2 | Battery voltage divider |
-| Mini slide switch (SS12D00) | 1 | Main power |
-| Thin copper wire | ~30 cm | Plant electrode |
-| Perfboard, header pins, hook-up wire, heat-shrink | — | |
+- **Touch the plant** to step through 10 colours; hold 3 s to switch off; it sleeps by itself after 2 minutes.
+- **Runs on an 18650 cell** charged over USB-C, with a low-battery warning and deep sleep between uses.
+- **Wi-Fi setup from your phone**: the plant opens its own hotspot with a setup page, no app or cable needed.
+- **Live in the app from anywhere** through a free EMQX Cloud MQTT broker (TLS), or **over Bluetooth** when you are nearby with no internet.
+- **Animated buddy**: the outfit takes the lamp's colour, hops when the plant is touched, curls up asleep when the lamp sleeps. Pick from 4 outfits, 6 hairstyles and 2 glow styles.
+- **Installable web app (PWA)** that works offline and asks before updating itself.
+- **Printable enclosure** (OpenSCAD source + STLs) with a screwless twist lock.
 
-## Power supply
+## How it works
 
 ```
- USB-C (charging)
-      │
-      ▼
- ┌──────────┐  B+ ───── red  ──┐
- │  TP4056  │                  18650 holder
- │ (DW01    │  B− ───── black ─┘
- │ protect) │
- └──────────┘
-   OUT+  OUT−
-    │      │
-  slide    │
-  switch   │
-    │      │
-    ▼      ▼
-  "BAT+"  GND ── common ground for everything
-    │
-    ├──► ESP32-C3 "5V" pin ──► onboard regulator ──► "3V3" pin
-    ├──► RGB LED common anode
-    └──► 100k ─┬─ 100k ─► GND
-               └──► GPIO0 (battery sense)
-
- ESP32-C3 "3V3" ──► TTP223 VCC
+  plant ── touch wire ── TTP223 ──► ESP32-C3 ──► RGB LED
+                                      │   │
+                         Wi-Fi + TLS  │   │  Bluetooth LE (nearby)
+                                      ▼   ▼
+                         EMQX Cloud MQTT   phone
+                                      │
+                         secure WebSocket
+                                      ▼
+                     Plant Buddy app (PWA on GitHub Pages)
 ```
 
-Notes on the power side:
+Details: [docs/architecture.md](docs/architecture.md).
 
-* **The TTP223 must run from the 3V3 pin, not from the battery.** Its output swings up to its own supply voltage, and a full cell (4.2 V) on that output would damage the ESP32 input.
-* The battery (3.0–4.2 V) feeds the SuperMini's **5V pin**. The onboard LDO brings it down to 3.3 V. This works until the cell drops to about 3.4 V, and the firmware stops at 3.3 V anyway.
-* **The RGB LED anode goes on the battery line**, which is brighter than the 3.3 V rail. The ESP32 pins *sink* the current, and each colour stays under 20 mA.
-* **Turn the slide switch OFF before plugging USB into the ESP32** to upload code. Otherwise USB 5 V can backfeed into the battery line.
-* To charge, plug USB-C into the **TP4056**, not the ESP32. Red light = charging, blue/green = full. The lamp can still be used while charging.
-* At 1 A charge current the cell needs about 2.5 h to fill.
+## Documentation
 
-### Battery life (rough)
-
-| State | Current |
+| I want to… | Read |
 |---|---|
-| Light on (ESP32 at 80 MHz + LED) | ~30–60 mA |
-| Asleep, **with** the power LEDs on the TTP223 and SuperMini | ~2–4 mA → flat in ~1 month just sitting there |
-| Asleep, **with those two LEDs desoldered** | ~0.1 mA |
+| Use a finished Plant Buddy and the app | [User guide](docs/user-guide.md) |
+| Build one: parts, wiring, enclosure | [Build guide](docs/build-guide.md) |
+| Compile and flash the firmware | [Firmware](docs/firmware.md) |
+| Run my own cloud broker | [Cloud setup](docs/cloud-setup.md) |
+| Develop or deploy the app | [App](docs/app.md) |
+| Understand the protocol and design | [Architecture](docs/architecture.md) |
+| Fix a problem | [Troubleshooting](docs/troubleshooting.md) |
 
-If you desolder the two small power LEDs and use it about 1 hour a day, expect roughly **1–2 months per charge**.
+## Repository layout
 
-## Wiring
+```
+app/                    Phone app: TypeScript + Vite PWA (deployed to GitHub Pages)
+firmware/
+  plant_buddy/          Main ESP32-C3 firmware (Arduino sketch)
+  extras/               Older offline-only sketch and an LED/touch test sketch
+  tools/                mqtt_watch.py: watch the plant's cloud messages
+hardware/
+  enclosure/            OpenSCAD model, STLs, renders, 1:1 drawing, measurements
+  schematic/            Circuit document (PDF/HTML) and the script that draws it
+docs/                   Guides (start at docs/README.md) and images
+.github/workflows/      App build + deploy to GitHub Pages
+```
 
-| From | To |
-|---|---|
-| TTP223 VCC | ESP32 3V3 |
-| TTP223 GND | GND |
-| TTP223 I/O | ESP32 GPIO3 |
-| TTP223 touch pad (back of board) | Copper wire → wrap around plant stem, or push into the soil |
-| RGB LED common anode (longest leg) | BAT+ (after the switch) |
-| RGB LED red | 150 Ω → GPIO5 |
-| RGB LED green | 68 Ω → GPIO6 |
-| RGB LED blue | 68 Ω → GPIO7 |
-| Battery divider middle | GPIO0 |
+## Quick start
 
-Check your LED's datasheet or test each leg with a coin cell. Leg order varies between sellers.
+1. **Build the hardware**: [docs/build-guide.md](docs/build-guide.md).
+2. **Set up a broker** (or use an existing one): [docs/cloud-setup.md](docs/cloud-setup.md).
+3. **Flash the firmware**: copy `firmware/plant_buddy/secrets.example.h` to `secrets.h`, add the device password, upload. See [docs/firmware.md](docs/firmware.md).
+4. **Switch it on** and join the `PlantBuddy-XXXXXX` hotspot to give it your Wi-Fi.
+5. **Open the app**, enter the app password in Settings, and add the plant with its ID and pairing key.
 
-## Firmware
+## License
 
-`firmware/plant_buddy/plant_buddy.ino` (Arduino IDE)
-
-1. Arduino IDE → Boards Manager → install **esp32 by Espressif** (v3.x).
-2. Board: **ESP32C3 Dev Module**. Set **USB CDC On Boot: Enabled**.
-3. Open the sketch and upload. No extra libraries are needed.
-4. If the board doesn't show up after it has been asleep: hold **BOOT**, plug in USB, release, then upload.
-
-Using a common-cathode LED instead? Set `COMMON_ANODE = false`, wire the common leg to GND, and change the resistors to about 100 Ω / 33 Ω / 33 Ω. Blue and green will be dimmer at 3.3 V.
-
-## Troubleshooting
-
-* **Touch triggers by itself / doesn't trigger:** the TTP223 calibrates at power-on, so don't touch the plant while switching on. Try a shorter electrode wire, or move it from the stem to the soil (or the other way round).
-* **Wakes up straight away:** the touch output is stuck HIGH. Check the TTP223 jumpers are both open.
-* **One colour missing:** check that LED leg's wiring and resistor.
+[MIT](LICENSE)

@@ -13,7 +13,7 @@ __pycache__/
 Thumbs.db
 .vscode/
 
-# Future PWA build output
+# App build output
 node_modules/
 dist/
 
@@ -23,3 +23,6 @@ secrets.h
 
 # PWA local secrets
 app/.env.local
+
+# Personal files kept out of the repo (order sheets etc.)
+.local/

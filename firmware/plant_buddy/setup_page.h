@@ -1,5 +1,5 @@
 // HTML for the Wi-Fi setup portal (served by the ESP32 on its own hotspot).
-// Placeholders like %ID% are filled in by plant_buddy_wifi.ino.
+// Placeholders like %ID% are filled in by plant_buddy.ino.
 #pragma once
 #include <pgmspace.h>
 

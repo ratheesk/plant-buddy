@@ -5,7 +5,7 @@ export const MQTT_USER = "plantbuddy-app";
 // The app password is never built into the site (it is public). Each phone asks
 // for it once in Settings and keeps it in localStorage.
 
-// Same order as PALETTE in firmware/plant_buddy_wifi/plant_buddy_wifi.ino
+// Same order as PALETTE in firmware/plant_buddy/plant_buddy.ino
 export const COLOR_NAMES = [
   "Red", "Orange", "Yellow", "Green", "Mint", "Sky blue", "Blue", "Purple", "Pink", "White",
 ];

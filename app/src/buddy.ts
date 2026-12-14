@@ -1,4 +1,4 @@
-// The animated Plant Buddy, ported from docs/plant-motion.html (canvas drawing).
+// The animated Plant Buddy character (canvas drawing).
 // Its dress takes the real plant's LED colour, and it sleeps / wakes / hops with
 // the plant. Everything is drawn on a 600x600 design grid, scaled to the canvas.
 

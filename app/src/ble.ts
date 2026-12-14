@@ -1,6 +1,6 @@
 // Bluetooth LE link to a Plant Buddy (read-only). Chrome on Android / desktop only;
 // Safari on iPhone has no Web Bluetooth, so the app falls back to the cloud there.
-// Must match the UUIDs in firmware/plant_buddy_wifi/plant_buddy_wifi.ino.
+// Must match the UUIDs in firmware/plant_buddy/plant_buddy.ino.
 const SVC = "8e7a0001-6c1d-4f3b-9a5e-706c62756479";
 const STATE = "8e7a0002-6c1d-4f3b-9a5e-706c62756479";
 const INFO = "8e7a0003-6c1d-4f3b-9a5e-706c62756479";

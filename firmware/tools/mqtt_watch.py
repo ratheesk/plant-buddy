@@ -1,6 +1,6 @@
-"""Watch Plant Buddy messages on the EMQX broker (test tool for phase 2).
+"""Watch Plant Buddy messages on the EMQX broker (debugging tool).
 
-Reads the broker address and login from firmware/plant_buddy_wifi/secrets.h,
+Reads the broker address and login from firmware/plant_buddy/secrets.h,
 so the password never has to be typed or printed.
 
     python firmware/tools/mqtt_watch.py            # watch every plant
@@ -14,7 +14,7 @@ import time
 
 import paho.mqtt.client as mqtt
 
-SECRETS = pathlib.Path(__file__).resolve().parents[1] / "plant_buddy_wifi" / "secrets.h"
+SECRETS = pathlib.Path(__file__).resolve().parents[1] / "plant_buddy" / "secrets.h"
 
 
 def define(name: str, text: str) -> str:
