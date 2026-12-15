@@ -27,7 +27,9 @@ export function syllables(text: string): { vowel: string; pause: number }[] {
 
 class BuddyVoice {
   private ctx: AudioContext | null = null;
-  private busyUntil = 0;
+  private output?: GainNode;
+  private cues: { vowel: string; start: number; end: number }[] = [];
+  private clock = () => performance.now() / 1000;
   enabled = localStorage.getItem(STORE_KEY) !== "off";
 
   /** Browsers only allow sound after a tap or key press: call from such a handler. */
@@ -45,13 +47,39 @@ class BuddyVoice {
     this.enabled = on;
     localStorage.setItem(STORE_KEY, on ? "on" : "off");
     if (on) this.unlock();
-    else void this.ctx?.suspend();
+    else {
+      this.stop();
+      void this.ctx?.suspend();
+    }
   }
 
-  /** Babble a phrase. Silently does nothing until the page has been tapped once. */
+  stop() {
+    this.output?.disconnect();
+    this.output = undefined;
+    this.cues = [];
+  }
+
+  // Sample on each canvas frame so dropped frames never accumulate timing drift.
+  mouth() {
+    if (!this.cues.length) return;
+    const now = this.clock();
+    const cue = this.cues.find(c => now < c.end);
+    if (!cue) {
+      this.cues = [];
+      return;
+    }
+    if (now < cue.start - 0.03) return { vowel: "", open: 0 };
+    const attack = (now - cue.start + 0.03) / 0.05;
+    const release = (cue.end - now) / (cue.end - cue.start - 0.02);
+    return { vowel: cue.vowel, open: Math.sin(Math.min(1, attack, release) * Math.PI / 2) };
+  }
+
+  /** A new bubble replaces the previous phrase, including any pending syllables. */
   speak(text: string) {
-    const ctx = this.ctx;
-    if (!this.enabled || !ctx || ctx.state !== "running" || document.hidden) return;
+    this.stop();
+    if (document.hidden) return;
+    const ctx = this.enabled && this.ctx?.state === "running" ? this.ctx : null;
+    this.clock = ctx ? () => ctx.currentTime : () => performance.now() / 1000;
     const parts = syllables(text);
     if (!parts.length) return;
 
@@ -59,11 +87,14 @@ class BuddyVoice {
     const excited = text.trim().endsWith("!");
     const base = 520 * 2 ** ((Math.random() - 0.5) / 6);       // a small, high voice; slightly different each time
     const step = excited ? 0.085 : 0.1;
-    let t = Math.max(ctx.currentTime + 0.02, this.busyUntil);
+    // Give the bubble time to pop in and the first animation frame time to render.
+    let t = this.clock() + 0.2;
 
-    const out = ctx.createGain();
-    out.gain.value = 0.22;
-    out.connect(ctx.destination);
+    const out = this.output = ctx?.createGain();
+    if (ctx && out) {
+      out.gain.value = 0.22;
+      out.connect(ctx.destination);
+    }
 
     parts.forEach((p, i) => {
       const last = i === parts.length - 1;
@@ -72,11 +103,10 @@ class BuddyVoice {
       if (last && question) f *= 1.35;
       if (last && excited) f *= 1.18;
       const len = last ? step * 1.6 : step * 0.85;
-      this.blip(ctx, out, t, f, len, VOWELS[p.vowel] ?? VOWELS.a, last && question);
+      this.cues.push({ vowel: p.vowel, start: t, end: t + len });
+      if (ctx && out) this.blip(ctx, out, t, f, len, VOWELS[p.vowel] ?? VOWELS.a, last && question);
       t += step + p.pause;
     });
-    this.busyUntil = t;
-    setTimeout(() => out.disconnect(), (t - ctx.currentTime + 0.5) * 1000);
   }
 
   private blip(ctx: AudioContext, out: AudioNode, t: number, f: number, len: number, [f1, f2]: [number, number], rise: boolean) {

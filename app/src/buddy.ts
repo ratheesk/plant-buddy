@@ -66,6 +66,7 @@ export class Buddy {
   private from: Dress = DEFAULT_DRESS;
   private to: Dress = DEFAULT_DRESS;
   private raf = 0;
+  mouthCue?: () => { vowel: string; open: number } | undefined;
   look: Look;
 
   constructor(canvas: HTMLCanvasElement, look: Look = DEFAULT_LOOK) {
@@ -225,7 +226,8 @@ export class Buddy {
     c.translate(turn, -3 * h - 3 * squeeze + 2 * jump);
     c.scale(1 - 0.035 * h, 1 - 0.04 * squeeze);
     this.face(Math.min(1, Math.max(blink, s * 1.45, hug * 1.4, jump * 2.5, move.smile)),
-      Math.min(1, hug + jump + move.smile + move.wink), s, hug, move.wink, move.kiss);
+      Math.min(1, hug + jump + move.smile + move.wink), s, hug, move.wink, move.kiss,
+      mode === "wake" ? ramp(.91, 1.16) - ramp(1.16, 1.56) : 0);
     c.restore();
     // leaf hands
     const greeting = mode === "wake" ? ramp(0.85, 1.3) - ramp(2.63, 3.18) : 0;
@@ -645,7 +647,7 @@ export class Buddy {
     c.restore();
   }
 
-  private face(blink: number, joy: number, s: number, hug: number, wink: number, kiss: number) {
+  private face(blink: number, joy: number, s: number, hug: number, wink: number, kiss: number, hi: number) {
     const c = this.c;
     for (const i of [-1, 1]) {
       c.save();
@@ -674,6 +676,27 @@ export class Buddy {
       c.quadraticCurveTo(0, closed * (11 - 23 * joy), 10, 0);
       c.stroke();
       c.restore();
+    }
+    const cue = this.mouthCue?.();
+    if (cue || hi > 0) {
+      const open = cue?.open ?? hi;
+      const vowel = cue?.vowel ?? "i";
+      const rounded = vowel === "o" || vowel === "u";
+      const wide = /[iey]/.test(vowel);
+      const width = 9 + open * (rounded ? -2.5 : wide ? 5 : 2);
+      const height = 1.6 + open * (wide ? 5 : 8);
+      c.save();
+      c.translate(0, 27 + open * 2);
+      c.scale(width, height);
+      const lips = new Path2D(rounded
+        ? "M-1 0 C-1 -1.2 1 -1.2 1 0 C1 1.35 -1 1.35 -1 0"
+        : "M-1 -.45 Q0 -.15 1 -.45 C1 1.5 -1 1.5 -1 -.45");
+      c.fillStyle = "#582632";
+      c.fill(lips);
+      c.clip(lips);
+      this.oval(0, .96, .82, .56, "#ff948b");
+      c.restore();
+      return;
     }
     c.save();
     c.translate(0, 27);

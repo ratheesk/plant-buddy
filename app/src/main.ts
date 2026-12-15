@@ -417,6 +417,7 @@ function mountPlant(p: Plant) {
   unmountPlant();
   $app.innerHTML = plantScreen(p);
   buddy = new Buddy(document.getElementById("buddy") as HTMLCanvasElement, lookOf(p.id));
+  buddy.mouthCue = () => voice.mouth();
   mountedId = p.id;
   sheet = "";
   fabOpen = false;
@@ -425,6 +426,7 @@ function mountPlant(p: Plant) {
 }
 
 function unmountPlant() {
+  if (buddy) voice.stop();
   buddy?.stop();
   buddy = null;
   mountedId = "";
@@ -438,6 +440,7 @@ function applyBuddy(p: Plant, initial: boolean) {
   const dress = st ? dressFromRgb(st.rgb) : DEFAULT_DRESS;
   // Rest until an awake reading arrives, including after Disconnect, Stop or reload.
   if (!isLit(p)) {
+    voice.stop();
     document.getElementById("sweet-talk")?.replaceChildren();
     buddy.setDress(dress, false);
     buddy.sleep();
