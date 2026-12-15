@@ -2,7 +2,7 @@
 // Its dress takes the real plant's LED colour, and it sleeps / wakes / hops with
 // the plant. Everything is drawn on a 600x600 design grid, scaled to the canvas.
 
-import { pose, ReactionBag } from "./reactions";
+import { pose, reactions, ShuffleBag } from "./reactions";
 
 export const HAIR_STYLES = {
   fringe: "Leafy fringe",
@@ -60,7 +60,7 @@ export class Buddy {
   private c: CanvasRenderingContext2D;
   private k: number; // canvas px per design unit
   private mode: Mode = "idle";
-  private readonly bag = new ReactionBag();
+  private readonly bag = new ShuffleBag(reactions);
   private reaction: Parameters<typeof pose>[0] = "cuddle";
   private epoch = performance.now();
   private from: Dress = DEFAULT_DRESS;

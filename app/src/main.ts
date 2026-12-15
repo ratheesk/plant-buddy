@@ -1,4 +1,5 @@
 import "./style.css";
+import { phrases, ShuffleBag } from "./reactions";
 import qrcode from "qrcode-generator";
 import mqtt, { type MqttClient } from "mqtt";
 import { BUILD_ID, checkNow } from "./updates";
@@ -174,7 +175,8 @@ function onMessage(topic: string, payload: Uint8Array, packet: { retain?: boolea
     else if (parts[2] === "touch") {
       const t = JSON.parse(text) as Record<string, unknown>;
       if (l.state) Object.assign(l.state, { index: int(t.index, COLOR_NAMES.length - 1), rgb: rgbOf(t.rgb), on: true });
-      pulse(plant.id);
+      // A paired phone may receive the same touch over both transports.
+      if (!bles.get(plant.id)?.linked) pulse(plant.id);
     }
   } catch {
     return; // ignore malformed messages
@@ -373,6 +375,7 @@ function lookOf(id: string): Look {
 function plantScreen(p: Plant): string {
   return `<div class="buddy-screen">
     <canvas id="buddy" width="720" height="720" aria-label="${esc(plantName(p))}, your Plant Buddy"></canvas>
+    <div id="sweet-talk" role="status"></div>
     <div class="hud-top">
       <a class="round" href="#/" aria-label="Back to all plants">‹</a>
       <div class="hud-title"><b id="hud-name"></b><span id="hud-status" class="chip"></span></div>
@@ -388,6 +391,16 @@ function plantScreen(p: Plant): string {
     <div class="hud-bottom"><p id="hud-hint"></p></div>
     <div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
   </div>`;
+}
+
+const words = new ShuffleBag(phrases);
+function saySomethingSweet() {
+  const bubble = document.getElementById("sweet-talk");
+  if (!bubble) return;
+  const line = document.createElement("span");
+  line.textContent = words.next();
+  line.addEventListener("animationend", () => line.remove(), { once: true });
+  bubble.replaceChildren(line);
 }
 
 function mountPlant(p: Plant) {
@@ -415,6 +428,7 @@ function applyBuddy(p: Plant, initial: boolean) {
   const dress = st ? dressFromRgb(st.rgb) : DEFAULT_DRESS;
   // Rest until an awake reading arrives, including after Disconnect, Stop or reload.
   if (!isLit(p)) {
+    document.getElementById("sweet-talk")?.replaceChildren();
     buddy.setDress(dress, false);
     buddy.sleep();
   } else if (buddy.asleep) {
@@ -423,6 +437,7 @@ function applyBuddy(p: Plant, initial: boolean) {
   } else {
     const changed = !sameDress(dress, buddy.dress);
     buddy.setDress(dress, !initial);
+    if (!initial && touched.has(p.id)) saySomethingSweet();
     if (!changed && !initial && touched.has(p.id)) buddy.react();
   }
   touched.delete(p.id);
@@ -719,7 +734,10 @@ $app.addEventListener("click", (e) => {
     }
     if (buddy.asleep && !live.get(mountedId)?.status) showHint("Waiting for Buddy. Try touching the plant.");
     else if (buddy.asleep) showHint("Shh… I'm sleeping. Touch the real plant to wake me 🌙");
-    else buddy.react();
+    else {
+      saySomethingSweet();
+      buddy.react();
+    }
     return;
   }
   if (t.closest("[data-check-update]")) {

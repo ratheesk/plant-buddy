@@ -2,15 +2,27 @@ export const reactions = [
   "cuddle", "leap", "giggle", "wink", "dance", "kiss", "bow", "wave",
   "bounce", "shy", "stretch", "twinkle", "skip", "flap", "nod", "sway",
 ] as const;
-type Reaction = typeof reactions[number];
+export const phrases = [
+  "I like you!", "You make me smile!", "Hug me again?", "I adore you!", "My favourite human!",
+  "You’re my sunshine!", "I’m rooting for you!", "You make me bloom!", "I love you!", "Hello, sweet pea!",
+  "You tickle my leaves!", "You’re a peach!", "Grow with me?", "I’m all smiles!", "You’re so sweet!",
+  "A hug for you!", "Stay a little longer?", "My heart says yay!", "You’re my best bud!", "I love our little chats!",
+  "You’re a delight!", "You’re my happy place!", "You make me glow!", "I’m glad you’re here!", "Love you lots!",
+  "A kiss for you!", "Let’s cuddle!", "You’re my family!", "You brighten my day!", "I’d pick you!",
+  "My little sunshine!", "I’m happy with you!", "You’re a star!", "We’re quite a pair!", "You make me giggle!",
+  "Sending you love!", "I like your hugs!", "You’re wonderful!", "You’re so kind!", "I’m lucky to know you!",
+  "You’re my person!", "Let’s grow together!", "You warm my heart!", "You’re the sweetest!", "My leaves love you!",
+  "I’m proud of you!", "You’re my joy!", "Tiny hug, big love!", "I love your company!", "Best buds forever!",
+] as const;
 
 // Draw without replacement, including across the boundary between two rounds.
-export class ReactionBag {
-  private remaining: Reaction[] = [];
-  private last?: Reaction;
+export class ShuffleBag<T extends string> {
+  private remaining: T[] = [];
+  private last?: T;
+  constructor(private readonly items: readonly T[]) {}
 
-  next(): Reaction {
-    if (!this.remaining.length) this.remaining = [...reactions];
+  next(): T {
+    if (!this.remaining.length) this.remaining = [...this.items];
     const pool = this.remaining.filter(item => item !== this.last);
     const pick = pool[Math.floor(Math.random() * pool.length)];
     this.remaining.splice(this.remaining.indexOf(pick), 1);
@@ -19,7 +31,7 @@ export class ReactionBag {
   }
 }
 
-export function pose(name: Reaction, t: number) {
+export function pose(name: typeof reactions[number], t: number) {
   const ease = (start: number, end: number) => {
     const x = Math.max(0, Math.min(1, (t - start) / (end - start)));
     return x * x * (3 - 2 * x);
