@@ -1,5 +1,6 @@
 import "./style.css";
 import { phrases, ShuffleBag } from "./reactions";
+import { voice } from "./voice";
 import qrcode from "qrcode-generator";
 import mqtt, { type MqttClient } from "mqtt";
 import { BUILD_ID, checkNow } from "./updates";
@@ -385,6 +386,7 @@ function plantScreen(p: Plant): string {
       <button class="round" type="button" data-sheet="wardrobe" aria-label="Wardrobe" title="Wardrobe">👗</button>
       <button class="round" type="button" data-sheet="info" aria-label="Plant info" title="Plant info">ℹ️</button>
       <button class="round" type="button" data-sheet="ble" aria-label="Bluetooth" title="Bluetooth">${BT_ICON}</button>
+      ${voiceButton()}
       <a class="round" href="#/settings" aria-label="Settings" title="Settings">⚙️</a>
     </div>
     <div id="hud-cloud"></div>
@@ -393,12 +395,20 @@ function plantScreen(p: Plant): string {
   </div>`;
 }
 
+const voiceButton = () =>
+  `<button class="round" type="button" data-voice aria-pressed="${voice.enabled}" aria-label="Buddy's voice" title="Voice ${voice.enabled ? "on" : "off"}">${voice.enabled ? "🔊" : "🔇"}</button>`;
+
+// Sound is only allowed after the person has tapped or pressed a key on the page
+for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, () => voice.unlock(), { capture: true });
+
 const words = new ShuffleBag(phrases);
 function saySomethingSweet() {
   const bubble = document.getElementById("sweet-talk");
   if (!bubble) return;
   const line = document.createElement("span");
-  line.textContent = words.next();
+  const text = words.next();
+  line.textContent = text;
+  voice.speak(text);
   line.addEventListener("animationend", () => line.remove(), { once: true });
   bubble.replaceChildren(line);
 }
@@ -702,6 +712,13 @@ $app.addEventListener("click", (e) => {
   if (t.closest("[data-fab]")) {
     fabOpen = !fabOpen;
     return render();
+  }
+  const voiceBtn = t.closest<HTMLElement>("[data-voice]");
+  if (voiceBtn) {
+    voice.setEnabled(!voice.enabled);
+    voiceBtn.outerHTML = voiceButton();
+    if (voice.enabled) voice.speak("Hi there!");
+    return;
   }
   const sh = t.closest<HTMLElement>("[data-sheet]");
   if (sh) return openSheet(sh.dataset.sheet as typeof sheet);

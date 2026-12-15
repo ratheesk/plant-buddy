@@ -9,6 +9,8 @@ like an app. It is plain TypeScript built with Vite, with no UI framework. It is
 |---|---|
 | `src/main.ts` | Screens (plant list, buddy screen, add plant, settings), routing, MQTT connection, message validation |
 | `src/buddy.ts` | The animated buddy: canvas drawing, outfits, hairstyles, glow, sleep/hop/cuddle animations |
+| `src/reactions.ts` | Touch reactions and the speech-bubble phrases (shuffled, no repeats until all are used) |
+| `src/voice.ts` | Buddy's voice: babble synthesised with Web Audio, one vowel-coloured blip per syllable; no audio files |
 | `src/ble.ts` | Web Bluetooth connection to a nearby plant |
 | `src/updates.ts` | Service worker registration and the "New version available" bar |
 | `src/updateNotice.ts` | Timing rules for update checks and reminders |
@@ -82,6 +84,7 @@ All in `localStorage`, nothing on a server:
 | `pb_plants` | The plants you added: device ID + pairing key |
 | `pb_mqtt_pass` | The app password |
 | `pb_look_<ID>` | Wardrobe choice per plant (outfit, hairstyle, glow) |
+| `pb-voice` | Buddy's voice on or off |
 
 Removing a plant or clearing the site's data removes them.
 
