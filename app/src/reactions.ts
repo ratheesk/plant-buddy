@@ -3,16 +3,12 @@ export const reactions = [
   "bounce", "shy", "stretch", "twinkle", "skip", "flap", "nod", "sway",
 ] as const;
 export const phrases = [
-  "I like you!", "You make me smile!", "Hug me again?", "I adore you!", "My favourite human!",
-  "You’re my sunshine!", "I’m rooting for you!", "You make me bloom!", "I love you!", "Hello, sweet pea!",
-  "You tickle my leaves!", "You’re a peach!", "Grow with me?", "I’m all smiles!", "You’re so sweet!",
-  "A hug for you!", "Stay a little longer?", "My heart says yay!", "You’re my best bud!", "I love our little chats!",
-  "You’re a delight!", "You’re my happy place!", "You make me glow!", "I’m glad you’re here!", "Love you lots!",
-  "A kiss for you!", "Let’s cuddle!", "You’re my family!", "You brighten my day!", "I’d pick you!",
-  "My little sunshine!", "I’m happy with you!", "You’re a star!", "We’re quite a pair!", "You make me giggle!",
-  "Sending you love!", "I like your hugs!", "You’re wonderful!", "You’re so kind!", "I’m lucky to know you!",
-  "You’re my person!", "Let’s grow together!", "You warm my heart!", "You’re the sweetest!", "My leaves love you!",
-  "I’m proud of you!", "You’re my joy!", "Tiny hug, big love!", "I love your company!", "Best buds forever!",
+  "You make me smile!", "Hug me again?", "You’re my sunshine!", "I’m rooting for you!", "You make me bloom!",
+  "Hello, sweet pea!", "You tickle my leaves!", "You’re a peach!", "Grow with me?", "I’m all smiles!",
+  "You’re so sweet!", "A hug for you!", "My heart says yay!", "You’re my best bud!", "You’re a delight!",
+  "You make me glow!", "I’m glad you’re here!", "You brighten my day!", "You’re a star!", "We’re quite a pair!",
+  "You make me giggle!", "You’re wonderful!", "You’re so kind!", "Let’s grow together!", "You’re the sweetest!",
+  "Best buds forever!",
 ] as const;
 
 // Draw without replacement, including across the boundary between two rounds.
