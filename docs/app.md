@@ -10,7 +10,9 @@ like an app. It is plain TypeScript built with Vite, with no UI framework. It is
 | `src/main.ts` | Screens (plant list, buddy screen, add plant, settings), routing, MQTT connection, message validation |
 | `src/buddy.ts` | The animated buddy: canvas drawing, outfits, hairstyles, glow, sleep/hop/cuddle animations |
 | `src/reactions.ts` | Touch reactions and the speech-bubble phrases (shuffled, no repeats until all are used) |
-| `src/voice.ts` | Buddy's voice: babble synthesised with Web Audio, one vowel-coloured blip per syllable; no audio files |
+| `src/voice.ts` | Buddy's voice: plays the recorded clip of each phrase, or babble synthesised with Web Audio (one vowel-coloured blip per syllable); drives the mouth |
+| `public/voice/` | Recorded phrase clips (`<hash>.mp3`) and `index.json` mapping each phrase to its clip; precached for offline use |
+| `scripts/split-voice.py` | Cuts one ElevenLabs recording of all phrases into the clips |
 | `src/ble.ts` | Web Bluetooth connection to a nearby plant |
 | `src/updates.ts` | Service worker registration and the "New version available" bar |
 | `src/updateNotice.ts` | Timing rules for update checks and reminders |
@@ -84,7 +86,7 @@ All in `localStorage`, nothing on a server:
 | `pb_plants` | The plants you added: device ID + pairing key |
 | `pb_mqtt_pass` | The app password |
 | `pb_look_<ID>` | Wardrobe choice per plant (outfit, hairstyle, glow) |
-| `pb-voice` | Buddy's voice on or off |
+| `pb-voice` | Buddy's voice: `voice` (talking), `babble` or `off` |
 
 Removing a plant or clearing the site's data removes them.
 
@@ -94,3 +96,21 @@ In `src/buddy.ts`, add an entry to `OUTFITS` or `HAIR_STYLES` and a drawing bran
 `drawHair()`. Everything is drawn on a 600 × 600 design grid with the buddy's feet near the bottom centre.
 Outfit colours come from the `cloth(lightness)` helper, so new outfits follow the lamp colour automatically.
 The Wardrobe sheet picks up new entries and renders previews by itself.
+
+## Buddy's voice clips
+
+The phrases are spoken by the ElevenLabs voice **"Plant Buddy"** (`XSn6hc3jcEdF7ht3WdoJ`, model `eleven_v4`).
+Each clip's name is a hash of its text, so the app finds a phrase's clip by its words; a phrase without
+a clip is babbled instead. The wake-up "Hi!" is a separate short recording in the same index;
+`split-voice.py` keeps such extra clips when it rebuilds the index.
+
+To add or change phrases:
+
+1. Edit `phrases` in `src/reactions.ts`.
+2. In ElevenLabs (website or the ElevenLabs MCP), generate one recording of every phrase, in order,
+   separated by ` ... ` (all phrases cost about 1,100 credits with `eleven_v4`).
+3. Download it and run `python scripts/split-voice.py <recording.mp3>` (needs ffmpeg). It cuts at the
+   longest pauses and prints each clip's length; listen to a few before publishing.
+
+ElevenLabs' free plan requires attribution (shown in Settings → About) and doesn't allow commercial use.
+

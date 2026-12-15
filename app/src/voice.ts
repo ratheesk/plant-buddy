@@ -1,8 +1,16 @@
-// Buddy's voice: cute babble synthesised live with Web Audio. One short pitched blip
-// per syllable, coloured by its vowel, so each phrase in the speech bubble "sounds" like
-// itself without real words. No audio files, no network, works offline.
+// Buddy's voice. Three modes:
+// - "voice":  recorded clips of each phrase (ElevenLabs voice "Plant Buddy", in public/voice/,
+//             precached for offline use). A phrase without a ready clip falls back to babble.
+// - "babble": cute babble synthesised live with Web Audio. One short pitched blip per
+//             syllable, coloured by its vowel. No audio files.
+// - "off":    silent; the mouth still moves to the syllables.
 
 const STORE_KEY = "pb-voice";
+export type VoiceMode = "voice" | "babble" | "off";
+const storedMode = (): VoiceMode => {
+  const v = localStorage.getItem(STORE_KEY);
+  return v === "off" || v === "babble" ? v : "voice";
+};
 
 // Rough vowel formants (Hz), scaled up for a small voice
 const VOWELS: Record<string, [number, number]> = {
@@ -30,7 +38,11 @@ class BuddyVoice {
   private output?: GainNode;
   private cues: { vowel: string; start: number; end: number }[] = [];
   private clock = () => performance.now() / 1000;
-  enabled = localStorage.getItem(STORE_KEY) !== "off";
+  private source?: AudioBufferSourceNode;
+  private clipIndex?: Promise<Record<string, string>>;
+  private clips = new Map<string, AudioBuffer>();
+  mode: VoiceMode = storedMode();
+  get enabled() { return this.mode !== "off"; }
 
   /** Browsers only allow sound after a tap or key press: call from such a handler. */
   unlock() {
@@ -41,19 +53,43 @@ class BuddyVoice {
       this.ctx = new AC();
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
+    if (this.mode === "voice") this.loadClips();
   }
 
-  setEnabled(on: boolean) {
-    this.enabled = on;
-    localStorage.setItem(STORE_KEY, on ? "on" : "off");
-    if (on) this.unlock();
+  setMode(mode: VoiceMode) {
+    this.mode = mode;
+    localStorage.setItem(STORE_KEY, mode);
+    if (mode !== "off") this.unlock();
     else {
       this.stop();
       void this.ctx?.suspend();
     }
   }
 
+  // Fetch and decode every clip once (about 0.7 MB); the service worker caches the files.
+  private loadClips() {
+    const ctx = this.ctx;
+    if (this.clipIndex || !ctx) return;
+    const base = `${import.meta.env.BASE_URL}voice/`;
+    this.clipIndex = fetch(`${base}index.json`)
+      .then((r) => (r.ok ? r.json() : { clips: {} }))
+      .then((j: { clips?: Record<string, string> }) => j.clips ?? {})
+      .catch(() => ({}));
+    void this.clipIndex.then(async (index) => {
+      for (const [text, file] of Object.entries(index)) {
+        try {
+          const data = await (await fetch(base + file)).arrayBuffer();
+          this.clips.set(text, await ctx.decodeAudioData(data));
+        } catch {
+          /* offline before the first visit, or a bad file: babble covers it */
+        }
+      }
+    });
+  }
+
   stop() {
+    try { this.source?.stop(); } catch { /* already stopped */ }
+    this.source = undefined;
     this.output?.disconnect();
     this.output = undefined;
     this.cues = [];
@@ -83,6 +119,9 @@ class BuddyVoice {
     const parts = syllables(text);
     if (!parts.length) return;
 
+    const clip = this.mode === "voice" ? this.clips.get(text) : undefined;
+    if (ctx && clip) return this.playClip(ctx, clip, parts);
+
     const question = text.trim().endsWith("?");
     const excited = text.trim().endsWith("!");
     const base = 520 * 2 ** ((Math.random() - 0.5) / 6);       // a small, high voice; slightly different each time
@@ -107,6 +146,21 @@ class BuddyVoice {
       if (ctx && out) this.blip(ctx, out, t, f, len, VOWELS[p.vowel] ?? VOWELS.a, last && question);
       t += step + p.pause;
     });
+  }
+
+  // Plays a recorded phrase; the mouth follows its syllables spread over the spoken part.
+  private playClip(ctx: AudioContext, clip: AudioBuffer, parts: { vowel: string }[]) {
+    const t = ctx.currentTime + 0.2;
+    const out = (this.output = ctx.createGain());
+    out.gain.value = 0.9;
+    out.connect(ctx.destination);
+    const src = (this.source = ctx.createBufferSource());
+    src.buffer = clip;
+    src.connect(out);
+    src.start(t);
+    const spoken = Math.max(0.3, clip.duration - 0.25);   // the clips end with a short tail
+    const step = spoken / parts.length;
+    parts.forEach((p, i) => this.cues.push({ vowel: p.vowel, start: t + 0.05 + i * step, end: t + 0.05 + (i + 0.8) * step }));
   }
 
   private blip(ctx: AudioContext, out: AudioNode, t: number, f: number, len: number, [f1, f2]: [number, number], rise: boolean) {

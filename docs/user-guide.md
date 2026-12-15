@@ -81,13 +81,13 @@ With one plant, the app opens straight onto its buddy.
 
 - The buddy's **outfit is the lamp's colour**. Touch the real plant and the buddy hops and sparkles into the new colour.
 - When the lamp sleeps, the buddy **curls up asleep**. Touch the plant to wake both.
-- **Tap the buddy** for a cuddle. Each touch, on the plant or the screen, gets a little speech bubble, said out loud in Buddy's babble voice.
+- **Tap the buddy** for a cuddle. Each touch, on the plant or the screen, gets a little speech bubble, said out loud by Buddy.
 - Top: the plant's name, **Awake / Asleep / Offline**, and battery level.
 - **⋯** opens the menu:
   - 👗 **Wardrobe**: outfit (Petal fairy, Starry night, Strawberry, Ribbon tutu), hairstyle (6 styles) and glow (Soft or Off). Saved per plant on this phone.
   - ℹ️ **Plant info**: status, battery, when it last reported, firmware version, and **Remove this plant**.
   - **Bluetooth**: connect directly when you're nearby (see below).
-  - 🔊 **Voice**: turn Buddy's voice on or off (saved on this phone). Phones only allow sound after you have tapped the app once, and an iPhone on silent mode stays quiet.
+  - 🗣️ **Voice**: tap to switch between 🗣️ *talking* (Buddy says the words), 💬 *babble* (cute gibberish) and 🔇 *off*. Saved on this phone. Phones only allow sound after you have tapped the app once, and an iPhone on silent mode stays quiet.
   - ⚙️ **Settings**: cloud login, app version and update check.
 - **‹** goes to the list of all your plants.
 

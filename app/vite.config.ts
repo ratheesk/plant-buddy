@@ -37,7 +37,8 @@ export default defineConfig({
       workbox: {
         // html is NOT precached: it is the one file whose content changes without its
         // name changing. Fingerprinted js/css/images are safe to precache.
-        globPatterns: ["**/*.{js,css,png,svg}"],
+        // Buddy's voice clips are precached too, so the voice works offline.
+        globPatterns: ["**/*.{js,css,png,svg}", "voice/*.{mp3,json}"],
         // Without this the plugin adds its own precache-backed navigation route,
         // which would win over the NetworkFirst rule below and serve old builds.
         navigateFallback: null,

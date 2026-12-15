@@ -396,7 +396,10 @@ function plantScreen(p: Plant): string {
 }
 
 const voiceButton = () =>
-  `<button class="round" type="button" data-voice aria-pressed="${voice.enabled}" aria-label="Buddy's voice" title="Voice ${voice.enabled ? "on" : "off"}">${voice.enabled ? "🔊" : "🔇"}</button>`;
+  `<button class="round" type="button" data-voice aria-pressed="${voice.enabled}" aria-label="Buddy's voice: ${VOICE_LABEL[voice.mode]}" title="Voice: ${VOICE_LABEL[voice.mode]}">${VOICE_ICON[voice.mode]}</button>`;
+const VOICE_LABEL = { voice: "talking", babble: "babble", off: "off" } as const;
+const VOICE_ICON = { voice: "🗣️", babble: "💬", off: "🔇" } as const;
+const NEXT_VOICE = { voice: "babble", babble: "off", off: "voice" } as const;
 
 // Sound is only allowed after the person has tapped or pressed a key on the page
 for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, () => voice.unlock(), { capture: true });
@@ -447,6 +450,11 @@ function applyBuddy(p: Plant, initial: boolean) {
   } else if (buddy.asleep) {
     buddy.setDress(dress, false);
     buddy.wake();
+    // Say the "Hi!" as the greeting bubble pops up (about 0.9 s into the wake animation)
+    const waking = buddy;
+    setTimeout(() => {
+      if (buddy === waking && !waking.asleep) voice.speak("Hi!");
+    }, 700);
   } else {
     const changed = !sameDress(dress, buddy.dress);
     buddy.setDress(dress, !initial);
@@ -628,7 +636,8 @@ function settingsView(): string {
         <p class="muted small">Build <b>${esc(BUILD_ID)}</b>${updateMsg ? ` · ${esc(updateMsg)}` : ""}</p>
         <button class="btn ghost" type="button" data-check-update>Check for updates</button></div>
       <div class="card"><h2>About</h2><p class="muted small">Plant Buddy app · ${plants.length} plant${plants.length === 1 ? "" : "s"} paired.
-        <br><a href="https://github.com/ratheesk/plant-buddy" target="_blank" rel="noopener">Source on GitHub</a></p></div>
+        <br><a href="https://github.com/ratheesk/plant-buddy" target="_blank" rel="noopener">Source on GitHub</a>
+        <br>Buddy's voice made with <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>.</p></div>
     </main>`;
 }
 
@@ -718,9 +727,9 @@ $app.addEventListener("click", (e) => {
   }
   const voiceBtn = t.closest<HTMLElement>("[data-voice]");
   if (voiceBtn) {
-    voice.setEnabled(!voice.enabled);
+    voice.setMode(NEXT_VOICE[voice.mode]);
     voiceBtn.outerHTML = voiceButton();
-    if (voice.enabled) voice.speak("Hi there!");
+    if (voice.enabled && buddy && !buddy.asleep) saySomethingSweet();
     return;
   }
   const sh = t.closest<HTMLElement>("[data-sheet]");
