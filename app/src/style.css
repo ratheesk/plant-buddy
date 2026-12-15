@@ -354,6 +354,14 @@ button.link { background: none; border: 0; color: var(--accent); font-size: 15px
   padding: 0 20px;
 }
 .hud-bottom p { margin: 2px 0; text-shadow: 0 2px 8px #000c; }
+.sound-on {
+  margin: 0 auto 10px; padding: 12px 22px; border: 0; border-radius: 999px; pointer-events: auto;
+  background: #4cc26a; color: #0f1a12; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer;
+  box-shadow: 0 0 0 0 #4cc26a99, 0 6px 18px #0008; animation: sound-pulse 1.8s ease-out infinite;
+}
+.sound-on[hidden] { display: none; }
+.sound-on:active { transform: scale(0.96); }
+@keyframes sound-pulse { 70% { box-shadow: 0 0 0 14px #4cc26a00, 0 6px 18px #0008; } 100% { box-shadow: 0 0 0 0 #4cc26a00, 0 6px 18px #0008; } }
 #hud-hint { min-height: 1.3em; font-size: 16px; font-weight: 600; color: #d9efdf; }
 
 .sheet-wrap { position: absolute; inset: 0; background: #0008; z-index: 5; display: flex; align-items: flex-end; }

@@ -431,7 +431,7 @@ function plantScreen(p: Plant): string {
     <canvas id="buddy" width="720" height="720" aria-label="${esc(plantName(p))}, your Plant Buddy"></canvas>
     <div id="sweet-talk" role="status"></div>
     <div class="hud-top">
-      ${guest ? '<span class="round" aria-hidden="true"></span>' : '<a class="round" href="#/" aria-label="Back to all plants">‹</a>'}
+      ${guest ? '<span class="round" aria-hidden="true" style="visibility:hidden"></span>' : '<a class="round" href="#/" aria-label="Back to all plants">‹</a>'}
       <div class="hud-title"><b id="hud-name"></b><span id="hud-status" class="chip"></span>${guest ? '<span id="hud-guest" class="chip guest"></span>' : ""}</div>
       <button class="round" type="button" data-fab aria-expanded="false" aria-controls="fab-list" aria-label="More">⋯</button>
     </div>
@@ -443,7 +443,7 @@ function plantScreen(p: Plant): string {
       ${guest ? "" : '<a class="round" href="#/settings" aria-label="Settings" title="Settings">⚙️</a>'}
     </div>
     <div id="hud-cloud"></div>
-    <div class="hud-bottom"><p id="hud-hint"></p></div>
+    <div class="hud-bottom"><button id="sound-on" class="sound-on" type="button" hidden>🔊 Tap to hear Buddy talk</button><p id="hud-hint"></p></div>
     <div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
   </div>`;
 }
@@ -454,7 +454,13 @@ const VOICE_LABEL = { voice: "talking", babble: "babble", off: "off" } as const;
 const VOICE_ICON = { voice: "🗣️", babble: "💬", off: "🔇" } as const;
 const NEXT_VOICE = { voice: "babble", babble: "off", off: "voice" } as const;
 
-// Sound is only allowed after the person has tapped or pressed a key on the page
+// Sound is only allowed after the person has tapped or pressed a key on the page.
+// Until then (e.g. right after scanning the QR code) show a clear button that does it.
+function soundPrompt() {
+  const b = document.getElementById("sound-on");
+  if (b) b.hidden = !voice.enabled || !!voice.unlocked;
+}
+voice.onUnlockChange = soundPrompt;
 for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, () => voice.unlock(), { capture: true });
 
 const words = new ShuffleBag(phrases);
@@ -483,6 +489,7 @@ function mountPlant(p: Plant) {
   fabOpen = false;
   updatePlantScreen(p, true);
   buddy.start();
+  soundPrompt();
 }
 
 function unmountPlant() {
@@ -833,7 +840,14 @@ $app.addEventListener("click", (e) => {
   if (voiceBtn) {
     voice.setMode(NEXT_VOICE[voice.mode]);
     voiceBtn.outerHTML = voiceButton();
+    soundPrompt();
     if (voice.enabled && buddy && !buddy.asleep) saySomethingSweet();
+    return;
+  }
+  if (t.closest("#sound-on")) {
+    // the pointerdown already unlocked the sound: greet, so it is clear that it works
+    if (buddy && !buddy.asleep) say("Hi!");
+    soundPrompt();
     return;
   }
   const sh = t.closest<HTMLElement>("[data-sheet]");

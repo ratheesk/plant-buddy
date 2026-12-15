@@ -42,7 +42,11 @@ class BuddyVoice {
   private clipIndex?: Promise<Record<string, string>>;
   private clips = new Map<string, AudioBuffer>();
   mode: VoiceMode = storedMode();
+  /** Called when sound becomes allowed or blocked (the audio context starts or stops running). */
+  onUnlockChange?: () => void;
   get enabled() { return this.mode !== "off"; }
+  /** True once the browser lets Buddy make sound (after a tap on the page). */
+  get unlocked() { return this.ctx?.state === "running"; }
 
   /** Browsers only allow sound after a tap or key press: call from such a handler. */
   unlock() {
@@ -51,6 +55,7 @@ class BuddyVoice {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
+      this.ctx.onstatechange = () => this.onUnlockChange?.();
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
     if (this.mode === "voice") this.loadClips();
