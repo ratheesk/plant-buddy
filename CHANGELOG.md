@@ -7,6 +7,11 @@ The web app is deployed continuously and is not versioned here.
 
 ## [Unreleased]
 
+### Added
+- **Guest pass (app):** a QR code (for exhibitions) opens the app on one plant for 3 minutes with no
+  password or setup, then asks the visitor to scan again. It uses a watch-only `plantbuddy-guest` cloud login. Cloud
+  errors (including a used-up free quota) are never shown to guests; they get the usual screen with Bluetooth.
+
 ## [1.4.3] - 2026-12-15
 
 ### Changed

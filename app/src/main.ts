@@ -4,7 +4,7 @@ import { voice } from "./voice";
 import qrcode from "qrcode-generator";
 import mqtt, { type MqttClient } from "mqtt";
 import { BUILD_ID, checkNow } from "./updates";
-import { COLOR_NAMES, MQTT_URL, MQTT_USER } from "./config";
+import { COLOR_NAMES, GUEST_MINUTES, GUEST_USER, MQTT_URL, MQTT_USER } from "./config";
 import { PlantBle, bleSupported, type BleState } from "./ble";
 import {
   Buddy, DEFAULT_DRESS, DEFAULT_LOOK, GLOWS, HAIR_STYLES, OUTFITS, dressFromRgb, isGlow, isHairStyle, isOutfit, sameDress,
@@ -35,17 +35,49 @@ const loadPlants = (): Plant[] => {
     return [];
   }
 };
-const savePlants = () => localStorage.setItem(PLANTS_KEY, JSON.stringify(plants));
+const savePlants = () => {
+  if (!guest) localStorage.setItem(PLANTS_KEY, JSON.stringify(plants));
+};
 const password = () => localStorage.getItem(PASS_KEY) || "";
 
-let plants: Plant[] = loadPlants();
+// ---------- Guest pass ----------
+// A QR code at an exhibition opens #guest=PB-XXXXXX&key=xxxxxxxx&pass=... . The visitor gets that one plant for
+// GUEST_MINUTES, then has to scan again. Nothing is saved to the phone's own plant list or password.
+// It lives in sessionStorage so a reload keeps the same deadline; scanning again starts a fresh one.
+type Guest = { id: string; key: string; pass: string; until: number };
+const GUEST_KEY = "pb_guest";
+const loadGuest = (): Guest | null => {
+  try {
+    const g = JSON.parse(sessionStorage.getItem(GUEST_KEY) ?? "null");
+    return g && ID_RE.test(g.id) && KEY_RE.test(g.key) && typeof g.pass === "string" && typeof g.until === "number" ? g : null;
+  } catch {
+    return null;
+  }
+};
+const ID_RE = /^PB-[0-9A-F]{6}$/;
+const KEY_RE = /^[a-z2-9]{8}$/;
+
+function startGuest(h: string): boolean {
+  const q = new URLSearchParams(h.slice(1));
+  const id = (q.get("guest") ?? "").trim().toUpperCase(), key = (q.get("key") ?? "").trim().toLowerCase();
+  const pass = (q.get("pass") ?? "").slice(0, 128);
+  if (!ID_RE.test(id) || !KEY_RE.test(key) || !pass) return false;
+  sessionStorage.setItem(GUEST_KEY, JSON.stringify({ id, key, pass, until: Date.now() + GUEST_MINUTES * 60_000 }));
+  return true;
+}
+
+let guest = loadGuest();
+// a fresh scan replaces any earlier pass; the link (with its login) leaves the address bar straight away
+if (location.hash.startsWith("#guest=") && startGuest(location.hash)) guest = loadGuest();
+if (guest) history.replaceState(null, "", location.pathname + location.search + `#/plant/${guest.id}`);
+const guestLeft = () => (guest ? Math.max(0, guest.until - Date.now()) : 0);
+const guestOver = () => !!guest && guestLeft() <= 0;
+
+let plants: Plant[] = guest ? [{ id: guest.id, key: guest.key }] : loadPlants();
 const live = new Map<string, Live>(); // by plant id
 
 // ---------- Helpers ----------
 const $app = document.getElementById("app")!;
-const ID_RE = /^PB-[0-9A-F]{6}$/;
-const KEY_RE = /^[a-z2-9]{8}$/;
-
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -122,7 +154,9 @@ let connState: "connecting" | "online" | "offline" | "auth" = "connecting";
 
 function connect() {
   client?.end(true);
-  const pass = password();
+  client = null;
+  if (guestOver()) return;
+  const pass = guest ? guest.pass : password();
   if (!pass) {
     connState = "auth";
     render();
@@ -130,10 +164,10 @@ function connect() {
   }
   connState = "connecting";
   client = mqtt.connect(MQTT_URL, {
-    username: MQTT_USER,
+    username: guest ? GUEST_USER : MQTT_USER,
     password: pass,
     clientId: `pb-app-${Math.random().toString(16).slice(2, 10)}`,
-    reconnectPeriod: 3000,
+    reconnectPeriod: guest ? 8000 : 3000,
     connectTimeout: 10000,
     clean: true,
   });
@@ -147,6 +181,9 @@ function connect() {
     render();
   });
   client.on("error", (e: Error & { code?: number }) => {
+    // Guests never see cloud errors (quota used up, login removed...): the screen stays as usual and
+    // Bluetooth is offered instead.
+    if (guest) return;
     // 4 = bad username/password, 5 = not authorised
     if (e.code === 4 || e.code === 5) {
       connState = "auth";
@@ -324,7 +361,7 @@ function cuddled(id: string) {
 }
 
 function banner(): string {
-  if (!plants.some(p => p.key)) return "";
+  if (guest || !plants.some(p => p.key)) return "";
   if (connState === "online") return "";
   if (connState === "auth")
     return `<a class="banner warn" href="#/settings">Cloud login needed — tap to enter the app password</a>`;
@@ -394,8 +431,8 @@ function plantScreen(p: Plant): string {
     <canvas id="buddy" width="720" height="720" aria-label="${esc(plantName(p))}, your Plant Buddy"></canvas>
     <div id="sweet-talk" role="status"></div>
     <div class="hud-top">
-      <a class="round" href="#/" aria-label="Back to all plants">‹</a>
-      <div class="hud-title"><b id="hud-name"></b><span id="hud-status" class="chip"></span></div>
+      ${guest ? '<span class="round" aria-hidden="true"></span>' : '<a class="round" href="#/" aria-label="Back to all plants">‹</a>'}
+      <div class="hud-title"><b id="hud-name"></b><span id="hud-status" class="chip"></span>${guest ? '<span id="hud-guest" class="chip guest"></span>' : ""}</div>
       <button class="round" type="button" data-fab aria-expanded="false" aria-controls="fab-list" aria-label="More">⋯</button>
     </div>
     <div class="fab-list" id="fab-list">
@@ -403,7 +440,7 @@ function plantScreen(p: Plant): string {
       <button class="round" type="button" data-sheet="info" aria-label="Plant info" title="Plant info">ℹ️</button>
       <button class="round" type="button" data-sheet="ble" aria-label="Bluetooth" title="Bluetooth">${BT_ICON}</button>
       ${voiceButton()}
-      <a class="round" href="#/settings" aria-label="Settings" title="Settings">⚙️</a>
+      ${guest ? "" : '<a class="round" href="#/settings" aria-label="Settings" title="Settings">⚙️</a>'}
     </div>
     <div id="hud-cloud"></div>
     <div class="hud-bottom"><p id="hud-hint"></p></div>
@@ -500,7 +537,9 @@ function updatePlantScreen(p: Plant, initial = false) {
     chip.className = `chip st-${status}`;
     chip.textContent = disconnected ? "Disconnected" : STATUS_TEXT[status] + (st && st.batt_mv >= 2500 ? ` · 🔋 ${batteryText(st.batt_mv)}` : "");
   }
-  set("hud-cloud", p.key ? banner() : bles.get(p.id)?.linked ? "" : bleCard(p));
+  // Guests are offered Bluetooth whenever the cloud isn't connected (e.g. the free quota is used up).
+  set("hud-cloud", bles.get(p.id)?.linked ? "" : guest ? (connState === "online" ? "" : bleCard(p)) : p.key ? banner() : bleCard(p));
+  if (guest) set("hud-guest", guestClock());
   // Only a friendly hint at the bottom; the outfit itself shows the colour.
   set(
     "hud-hint",
@@ -552,10 +591,10 @@ function renderSheet(p: Plant) {
       </div>
       <p class="muted small">Light colour: <b>${st ? COLOR_NAMES[st.index] : "–"}</b></p>
       <p class="muted small">${p.id} · firmware ${esc(st?.fw || "–")}</p>
-      ${p.key ? '<button class="btn" type="button" data-sheet="pair">Show pairing QR</button>'
+      ${guest ? "" : `${p.key ? '<button class="btn" type="button" data-sheet="pair">Show pairing QR</button>'
         : `<a class="btn" href="#add=${p.id}">Enable cloud access</a>`}
-      <button class="btn ghost danger" type="button" data-remove="${p.id}">Remove this plant</button>`;
-  } else if (sheet === "pair" && p.key) {
+      <button class="btn ghost danger" type="button" data-remove="${p.id}">Remove this plant</button>`}`;
+  } else if (sheet === "pair" && p.key && !guest) {
     // Match the firmware pairing link. Keep credentials in the fragment and render locally.
     const qr = qrcode(0, "M");
     qr.addData("https://ratheesk.github.io/plant-buddy/#" + new URLSearchParams({ add: p.id, key: p.key }));
@@ -661,7 +700,43 @@ function settingsView(): string {
     </main>`;
 }
 
+const guestClock = () => {
+  const s = Math.ceil(guestLeft() / 1000);
+  return `⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+function guestOverView(): string {
+  return `<main class="welcome">
+      <div class="empty"><canvas width="600" height="600" id="welcome-buddy" aria-hidden="true"></canvas>
+        <h2>Thanks for playing! 🌱</h2>
+        <p class="muted">Your ${GUEST_MINUTES} minutes with Buddy are up.<br>Scan the QR code on the box again to play some more.</p></div>
+    </main>`;
+}
+
+// End of a guest pass: close the cloud and Bluetooth links and show the "scan again" screen.
+function endGuest() {
+  client?.end(true);
+  client = null;
+  for (const [id, b] of bles) {
+    b.disconnect();
+    bles.delete(id);
+  }
+  closeSheet();
+  render();
+}
+
 function render() {
+  if (guestOver()) {
+    unmountPlant();
+    $app.innerHTML = guestOverView();
+    const still = document.querySelector<HTMLCanvasElement>("#welcome-buddy");
+    if (still) {
+      const b = new Buddy(still, DEFAULT_LOOK);
+      b.sleep();
+      b.still();
+    }
+    return;
+  }
   if (view === "plant") {
     const p = plants.find((x) => x.id === currentId);
     if (p) {
@@ -693,6 +768,15 @@ function addPlant(idRaw: string, keyRaw: string): string | null {
 
 function route() {
   const h = location.hash;
+  // A new guest scan while the app is open (same tab): start a fresh pass
+  if (h.startsWith("#guest=")) {
+    if (startGuest(h)) location.reload();
+    return;
+  }
+  if (guest) {
+    // guests only ever see their one plant
+    if (h !== `#/plant/${guest.id}`) return void location.replace(`#/plant/${guest.id}`);
+  }
   // Pairing link from the plant's setup page: #add=PB-XXXXXX&key=xxxxxxxx
   if (h.startsWith("#add=")) {
     // A link only fills in the form; nothing changes until the user taps "Add plant".
@@ -836,6 +920,13 @@ setInterval(() => {
 }, 15000);
 
 // With one plant, the app opens straight onto its buddy.
+if (guest) {
+  window.setInterval(() => {
+    if (guestOver()) {
+      if (client || bles.size || document.getElementById("buddy")) endGuest();
+    } else document.getElementById("hud-guest")?.replaceChildren(guestClock());
+  }, 1000);
+}
 if ((location.hash === "" || location.hash === "#/") && plants.length === 1) location.replace(`#/plant/${plants[0].id}`);
 route();
 connect();

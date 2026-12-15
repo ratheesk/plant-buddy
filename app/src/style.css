@@ -322,6 +322,7 @@ button.link { background: none; border: 0; color: var(--accent); font-size: 15px
 .hud-title { flex: 1; display: grid; justify-items: center; gap: 4px; text-align: center; }
 .hud-title b { font-size: 19px; text-shadow: 0 2px 8px #000a; }
 .chip { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: #0b1a12b3; }
+.chip.guest { margin-left: 6px; background: #4cc26a; color: #0f1a12; font-variant-numeric: tabular-nums; }
 .st-asleep { color: #b9c7ff; }
 .fab-list {
   position: absolute;

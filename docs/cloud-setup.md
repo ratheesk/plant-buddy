@@ -133,3 +133,25 @@ once in **Settings**.
   password and re-flash the others.
 - Plants can't be controlled from the cloud; they only report. The worst a leaked app password allows is reading.
 - See [architecture.md](architecture.md#security-model) for the full picture.
+
+## Optional: a guest QR code for exhibitions
+
+A guest QR lets visitors scan and play with one plant for **3 minutes**, with no password and no setup.
+After that the app shows "Scan again". Guests use their own login, and that login can **only watch that one plant**.
+If the cloud is unavailable (for example the free quota ran out), guests see no error, just the
+usual screen with a **Connect via Bluetooth** button. Bluetooth works in Chrome on Android and on computers, not on iPhone.
+
+1. **Access Control → Authentication → + Add**: username `plantbuddy-guest`, with its own random password.
+2. **Access Control → Authorization → Username → + Add**: add two rules for `plantbuddy-guest`, in this order:
+
+   | Topic | Action | Permission |
+   |---|---|---|
+   | `plantbuddy/PB-XXXXXX-<pairing key>/#` | Subscribe | **Allow** |
+   | `#` | All | **Deny** |
+
+3. Generate the QR on the box sticker (`print/box/stickers.mjs`) from a git-ignored `guest.local.json`
+   (`{"id", "key", "pass"}`).
+
+The QR contains the plant's pairing key and the guest password, so treat it as public while it's on display.
+That's safe because the guest login can't publish. After the event, **delete the `plantbuddy-guest` user**:
+every printed QR then stops working, and Bluetooth still works.
