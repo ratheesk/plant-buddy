@@ -65,7 +65,7 @@
 #error "Copy secrets.example.h to secrets.h (and paste the EMQX device password into it for a USB flash)"
 #endif
 
-#define FW_VERSION "1.4.1"
+#define FW_VERSION "1.4.2"
 
 // ---------- Pins ----------
 constexpr uint8_t PIN_TOUCH = 3;   // TTP223 I/O (must be GPIO0-5 for deep-sleep wake)
@@ -371,13 +371,19 @@ int publish(const char* sub, const String& msg, int qos, bool retain) {
   return esp_mqtt_client_publish(mqtt, (topicBase + sub).c_str(), msg.c_str(), msg.length(), qos, retain);
 }
 
+// ms after waking (diagnostics): Bluetooth advertising, first phone linked, Wi-Fi joined, cloud reached
+volatile uint32_t bleAdvAtMs = 0, bleLinkAtMs = 0;
+uint32_t wifiAtMs = 0, onlineAtMs = 0;
+
 String stateJson(bool on) {
   Color c = PALETTE[colorIndex];
   String n = plantName; n.replace("\\", "\\\\"); n.replace("\"", "\\\"");
-  char buf[256];
+  char buf[352];
   snprintf(buf, sizeof(buf),
-           "{\"on\":%s,\"index\":%u,\"rgb\":[%u,%u,%u],\"batt_mv\":%u,\"fw\":\"%s\",\"name\":\"%s\"}",
-           on ? "true" : "false", colorIndex, c.r, c.g, c.b, batteryMilliVolts(), FW_VERSION, n.c_str());
+           "{\"on\":%s,\"index\":%u,\"rgb\":[%u,%u,%u],\"batt_mv\":%u,\"fw\":\"%s\",\"name\":\"%s\","
+           "\"ble_adv_ms\":%lu,\"ble_ms\":%lu,\"wifi_ms\":%lu,\"online_ms\":%lu}",
+           on ? "true" : "false", colorIndex, c.r, c.g, c.b, batteryMilliVolts(), FW_VERSION, n.c_str(),
+           (unsigned long)bleAdvAtMs, (unsigned long)bleLinkAtMs, (unsigned long)wifiAtMs, (unsigned long)onlineAtMs);
   return buf;
 }
 
@@ -429,7 +435,8 @@ void bleStart() {
   if (!st) { Serial.printf("[ble] start failed: %s\n", st.toString()); return; }
   BLEServer srv = BLE.createServer();
   srv.onConnect([](BLEServer, const BLEConnInfo& c) {
-    Serial.printf("[ble] phone connected (MTU %d)\n", c.getMTU());
+    if (!bleLinkAtMs) bleLinkAtMs = millis();
+    Serial.printf("[ble] phone connected (MTU %d) %lu ms after start\n", c.getMTU(), (unsigned long)millis());
     BLE.startAdvertising();   // keep advertising: up to 3 phones/computers can watch at once
   });
   srv.onDisconnect([](BLEServer, const BLEConnInfo&, uint8_t) {
@@ -447,7 +454,8 @@ void bleStart() {
   adv.addServiceUUID(PB_SVC);
   adv.setScanResponse(true);     // name goes in the scan response, the 128-bit UUID in the advert
   adv.start();
-  Serial.printf("[ble] advertising as PlantBuddy-%s\n", hexId.c_str());
+  if (!bleAdvAtMs) bleAdvAtMs = millis();
+  Serial.printf("[ble] advertising as PlantBuddy-%s (%lu ms after start)\n", hexId.c_str(), (unsigned long)millis());
 }
 
 void bleStop() {
@@ -577,6 +585,7 @@ bool otaCheckAndDownload(String& version) {
 }
 
 // ---------- Normal Wi-Fi (background, never blocks the light) ----------
+bool     wakePressHeld  = false;   // the touch that woke us is still down: not a colour change
 bool     poweredOn      = false;   // true = switch just turned on (not a wake from sleep)
 uint32_t wifiStartedAt  = 0;
 bool     wifiReported   = false;
@@ -900,20 +909,54 @@ void setup() {
 
   if (batteryLow()) lowBatteryWarning();
 
-  waitForRelease();                     // the waking touch only turns the light on
   Serial.printf("\nPlant Buddy %s  id=%s  name=\"%s\"  wifi=\"%s\"\n",
                 FW_VERSION, deviceId.c_str(), plantName.c_str(), wifiSsid.c_str());
 
   if (poweredOn && !hasWifi()) {        // first time: go straight to setup
+    waitForRelease();
     enterSetup(colorIndex);
     bleStart();
     return;
   }
 
-  fadeTo(PALETTE[colorIndex], 400);
-  bleStart();
+  // Radios first, so the app hears about the wake as soon as possible, even while the
+  // plant is still being held. The waking touch is ignored when it is let go (loop()).
   startWifiBackground();
+  bleStart();
+  Serial.printf("[wake] radios started %lu ms after start\n", (unsigned long)millis());
+  wakePressHeld = touched();
+  fadeTo(PALETTE[colorIndex], 400);
   lastActivity = millis();
+}
+
+// Wi-Fi and cloud housekeeping. Also runs while the plant is being held, so a long
+// cuddle never delays the "online" message. Returns true if it opened the setup portal.
+bool serviceNetwork(bool allowSetup) {
+  if (mqttFresh) {
+    mqttFresh = false;
+    if (!onlineAtMs) onlineAtMs = millis();
+    publish("status", "online", 1, true);
+    publishState(true);
+    markAppValid();
+    Serial.printf("[mqtt] connected, publishing to %s* (%lu ms after start)\n", topicBase.c_str(), (unsigned long)millis());
+  }
+
+  if (hasWifi() && !wifiReported) {
+    if (WiFi.status() == WL_CONNECTED) {
+      wifiReported = true;
+      if (!wifiAtMs) wifiAtMs = millis();
+      Serial.printf("[wifi] connected to \"%s\", IP %s, RSSI %d (%lu ms after start)\n",
+                    wifiSsid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI(), (unsigned long)millis());
+      if (cloudConfigured()) mqttStart();
+      else Serial.println("[mqtt] no cloud login saved (flash once over USB with secrets.h) - cloud disabled");
+    } else if (allowSetup && poweredOn && !bootFallbackDone && millis() - wifiStartedAt > WIFI_BOOT_WAIT_MS) {
+      bootFallbackDone = true;          // only once, right after the switch is turned on
+      Serial.println("[wifi] saved network not reachable -> setup");
+      enterSetup(colorIndex);
+      return true;
+    }
+  }
+  return false;
 }
 
 void loop() {
@@ -924,7 +967,12 @@ void loop() {
     uint32_t pressStart = millis();
     while (touched()) {
       lastActivity = millis();
+      serviceNetwork(false);
       delay(10);
+    }
+    if (wakePressHeld) {                // the touch that woke it only turns the light on
+      wakePressHeld = false;
+      return;
     }
     uint32_t now = millis();
     if (now - pressStart > TAP_MAX_MS) {
@@ -951,31 +999,11 @@ void loop() {
     bleSetState(true, true);
     publishTouch();
     lastActivity = millis();
+  } else {
+    wakePressHeld = false;              // the waking touch was already let go
   }
 
-  if (mqttFresh) {
-    mqttFresh = false;
-    publish("status", "online", 1, true);
-    publishState(true);
-    markAppValid();
-    Serial.printf("[mqtt] connected, publishing to %s*\n", topicBase.c_str());
-  }
-
-  // Background Wi-Fi status
-  if (hasWifi() && !wifiReported) {
-    if (WiFi.status() == WL_CONNECTED) {
-      wifiReported = true;
-      Serial.printf("[wifi] connected to \"%s\", IP %s, RSSI %d\n",
-                    wifiSsid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
-      if (cloudConfigured()) mqttStart();
-      else Serial.println("[mqtt] no cloud login saved (flash once over USB with secrets.h) - cloud disabled");
-    } else if (poweredOn && !bootFallbackDone && millis() - wifiStartedAt > WIFI_BOOT_WAIT_MS) {
-      bootFallbackDone = true;          // only once, right after the switch is turned on
-      Serial.println("[wifi] saved network not reachable -> setup");
-      enterSetup(colorIndex);
-      return;
-    }
-  }
+  if (serviceNetwork(true)) return;     // switched to the setup portal
 
   if (millis() - lastActivity >= IDLE_SLEEP_MS) {
     if (batteryLow()) lowBatteryWarning();

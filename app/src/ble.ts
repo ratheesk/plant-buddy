@@ -93,7 +93,7 @@ export class PlantBle {
       } catch {
         this.lost();
       }
-    }, 5000);
+    }, 1000);   // short, so a waking plant is picked up quickly
   }
 
   disconnect() {

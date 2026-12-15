@@ -76,7 +76,8 @@ All topics live under **`plantbuddy/<DEVICE_ID>-<PAIRING_KEY>/`**:
 `state` payload:
 
 ```json
-{"on":true,"index":1,"rgb":[255,70,0],"batt_mv":3920,"fw":"1.4.0","name":"Kitchen basil"}
+{"on":true,"index":1,"rgb":[255,70,0],"batt_mv":3920,"fw":"1.4.2","name":"Kitchen basil",
+ "ble_adv_ms":310,"ble_ms":2950,"wifi_ms":2100,"online_ms":4200}
 ```
 
 | Field | Meaning |
@@ -87,6 +88,7 @@ All topics live under **`plantbuddy/<DEVICE_ID>-<PAIRING_KEY>/`**:
 | `batt_mv` | Battery voltage in mV (below 2500 = no divider / on USB) |
 | `fw` | Firmware version |
 | `name` | Plant name from setup |
+| `ble_adv_ms`, `ble_ms`, `wifi_ms`, `online_ms` | Diagnostics: ms after waking until Bluetooth advertising starts, the first phone links over Bluetooth, Wi-Fi is joined, and the broker is reached. 0 = not (yet) on this wake |
 
 Keep-alive is 30 s, so a plant that loses power shows **Offline** within about 45 s.
 

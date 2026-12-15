@@ -7,6 +7,20 @@ The web app is deployed continuously and is not versioned here.
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-15
+
+### Fixed
+- Waking up took long, over Bluetooth and the cloud, especially when the plant was held: it only
+  started Bluetooth and Wi-Fi after the waking touch was let go. The radios now start the moment it
+  wakes; the waking touch still doesn't change the colour.
+- While the plant was held, it couldn't tell the cloud it was online until it was let go.
+- The app now retries a Bluetooth link every second instead of every 5 seconds after the plant sleeps.
+
+### Added
+- The `state` message reports wake-up timings in milliseconds after waking, for diagnosing slow
+  wake-ups: `ble_adv_ms` (Bluetooth advertising), `ble_ms` (first phone linked over Bluetooth),
+  `wifi_ms` (Wi-Fi joined) and `online_ms` (broker reached). 0 means not yet.
+
 ## [1.4.1] - 2026-12-14
 
 ### Fixed
@@ -43,7 +57,8 @@ First public release.
 - Live state in the app through EMQX Cloud (MQTT over TLS), or over Bluetooth LE when nearby.
 - Per-plant device ID and pairing key, with QR pairing in the app.
 
-[Unreleased]: https://github.com/ratheesk/plant-buddy/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/ratheesk/plant-buddy/compare/v1.4.2...HEAD
+[1.4.2]: https://github.com/ratheesk/plant-buddy/releases/tag/v1.4.2
 [1.4.1]: https://github.com/ratheesk/plant-buddy/releases/tag/v1.4.1
 [1.4.0]: https://github.com/ratheesk/plant-buddy/compare/db049b9...079b59e
 [1.3.0]: https://github.com/ratheesk/plant-buddy/tree/db049b9
