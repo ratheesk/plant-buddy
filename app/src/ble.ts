@@ -11,6 +11,8 @@ export type BleState = {
   rgb: [number, number, number];
   batt_mv: number;
   touchSeq: number;
+  /** Cuddle counter (byte 8, firmware 1.4.3+); undefined on older firmware. */
+  cuddleSeq?: number;
 };
 
 export type BleEvents = {
@@ -27,6 +29,7 @@ function parseState(v: DataView): BleState {
     rgb: [v.getUint8(2), v.getUint8(3), v.getUint8(4)],
     batt_mv: v.getUint16(5, true),
     touchSeq: v.getUint8(7),
+    cuddleSeq: v.byteLength >= 9 ? v.getUint8(8) : undefined,
   };
 }
 

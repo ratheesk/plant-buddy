@@ -7,8 +7,9 @@
  * Wiring: docs/build-guide.md. Protocol reference: docs/architecture.md.
  *
  * Controls (touch the plant / electrode):
- *   touch                -> next colour (it then stays on that colour)
- *   hold (a cuddle)      -> nothing special: it never switches off while held
+ *   touch (quick tap)    -> next colour (it then stays on that colour)
+ *   hold (a cuddle)      -> Buddy giggles in the app (again every few seconds while held);
+ *                           the colour stays the same and it never switches off while held
  *   5 quick taps (< 3 s) -> Wi-Fi setup mode (light breathes blue)
  *   no touch 2 min       -> fades out and sleeps (counted from when it is let go)
  *   any touch while asleep -> wakes up with the last colour
@@ -30,12 +31,14 @@
  *
  * Cloud (EMQX over MQTT/TLS), topics under plantbuddy/<ID>-<KEY>/ :
  *   state  (retained) {"on":true,"index":1,"rgb":[255,70,0],"batt_mv":3920,"fw":"1.2.0","name":"..."}
- *   touch             {"index":2,"rgb":[...]}  - one per touch
+ *   touch             {"index":2,"rgb":[...]}  - one per quick touch
+ *   cuddle            {"seq":3}                  - plant held: after 1.5 s, then every 6 s (1.4.3+)
  *   status (retained) online | asleep | offline (offline = broker's last will)
  *
  * Bluetooth LE (read-only, for the PWA's "Connect via Bluetooth"), name PlantBuddy-XXXXXX:
  *   service 8e7a0001-6c1d-4f3b-9a5e-706c62756479
- *   state   8e7a0002-...  read+notify, 8 bytes: on, index, r, g, b, batt_mv lo, batt_mv hi, touch counter
+ *   state   8e7a0002-...  read+notify, 9 bytes: on, index, r, g, b, batt_mv lo, batt_mv hi, touch counter,
+ *                         cuddle counter (byte 8, since 1.4.3)
  *   id      8e7a0003-...  read, plain text "PB-XXXXXX" (kept under 20 bytes: one packet, no
  *                         "long read" - core 4.0.0's BLE library mixes up long reads between characteristics)
  *
@@ -65,7 +68,7 @@
 #error "Copy secrets.example.h to secrets.h (and paste the EMQX device password into it for a USB flash)"
 #endif
 
-#define FW_VERSION "1.4.2"
+#define FW_VERSION "1.4.3"
 
 // ---------- Pins ----------
 constexpr uint8_t PIN_TOUCH = 3;   // TTP223 I/O (must be GPIO0-5 for deep-sleep wake)
@@ -78,7 +81,8 @@ constexpr uint8_t PIN_B     = 7;   // blue cathode
 constexpr bool     COMMON_ANODE     = true;
 constexpr uint8_t  BRIGHTNESS       = 255;
 constexpr uint32_t OFF_PRESS_MS     = 3000;    // hold to cancel Wi-Fi setup (setup mode only)
-constexpr uint32_t TAP_MAX_MS       = 700;     // longer presses are cuddles, not setup taps
+constexpr uint32_t TAP_MAX_MS       = 1500;    // longer presses are cuddles: no colour change, no setup tap
+constexpr uint32_t CUDDLE_REPEAT_MS = 6000;    // while still held, send another cuddle this often
 constexpr uint32_t IDLE_SLEEP_MS    = 2UL * 60UL * 1000UL;
 constexpr uint32_t DEBOUNCE_MS      = 50;
 constexpr uint16_t LOW_BATT_MV      = 3300;
@@ -373,6 +377,7 @@ int publish(const char* sub, const String& msg, int qos, bool retain) {
 
 // ms after waking (diagnostics): Bluetooth advertising, first phone linked, Wi-Fi joined, cloud reached
 volatile uint32_t bleAdvAtMs = 0, bleLinkAtMs = 0;
+uint8_t cuddleSeq = 0;  // goes up by one per cuddle (long hold), so the app can giggle
 uint32_t wifiAtMs = 0, onlineAtMs = 0;
 
 String stateJson(bool on) {
@@ -395,6 +400,16 @@ void publishTouch() {
   snprintf(buf, sizeof(buf), "{\"index\":%u,\"rgb\":[%u,%u,%u]}", colorIndex, c.r, c.g, c.b);
   publish("touch", buf, 0, false);
   publishState(true);
+}
+
+// A long hold: the app makes Buddy giggle. The colour doesn't change.
+void sendCuddle() {
+  cuddleSeq++;
+  char buf[32];
+  snprintf(buf, sizeof(buf), "{\"seq\":%u}", cuddleSeq);
+  publish("cuddle", buf, 0, false);   // new topic in 1.4.3: older apps ignore it
+  bleSetState(true, true);
+  Serial.printf("[touch] cuddle %u\n", cuddleSeq);
 }
 
 // Before deep sleep: tell the app "asleep" (retained) and wait briefly for the broker to confirm.
@@ -425,7 +440,8 @@ void bleSetState(bool on, bool notify) {
   if (!bleOn) return;
   Color c = PALETTE[colorIndex];
   uint16_t mv = batteryMilliVolts();
-  uint8_t v[8] = {(uint8_t)on, colorIndex, c.r, c.g, c.b, (uint8_t)(mv & 0xFF), (uint8_t)(mv >> 8), touchSeq};
+  // Byte 8 (cuddle counter) was added in 1.4.3; older apps read only the first 8 bytes.
+  uint8_t v[9] = {(uint8_t)on, colorIndex, c.r, c.g, c.b, (uint8_t)(mv & 0xFF), (uint8_t)(mv >> 8), touchSeq, cuddleSeq};
   bleState.setValue(v, sizeof(v));
   if (notify && bleState.getSubscribedCount() > 0) bleState.notify();
 }
@@ -963,10 +979,16 @@ void loop() {
   if (mode == Mode::Setup) { setupLoop(); return; }
 
   if (touched()) {
-    // Holding (a cuddle) never switches it off; the colour changes when it is let go.
+    // A quick tap changes the colour when it is let go. Holding longer is a cuddle:
+    // Buddy giggles (again every few seconds while held) and the colour stays.
     uint32_t pressStart = millis();
+    uint32_t nextCuddle = pressStart + TAP_MAX_MS;
     while (touched()) {
       lastActivity = millis();
+      if (millis() >= nextCuddle) {
+        sendCuddle();
+        nextCuddle = millis() + CUDDLE_REPEAT_MS;
+      }
       serviceNetwork(false);
       delay(10);
     }
@@ -976,7 +998,8 @@ void loop() {
     }
     uint32_t now = millis();
     if (now - pressStart > TAP_MAX_MS) {
-      tapCount = 0;                     // a cuddle, not part of the setup taps
+      tapCount = 0;                     // a cuddle: not a setup tap, and no colour change
+      return;
     } else {
       // count quick taps for the setup gesture
       if (tapCount == 0 || now - firstTapAt > SETUP_TAP_WINDOW) {

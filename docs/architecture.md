@@ -70,7 +70,8 @@ All topics live under **`plantbuddy/<DEVICE_ID>-<PAIRING_KEY>/`**:
 | Topic | Retained | QoS | Payload | When |
 |---|---|---|---|---|
 | `…/state` | yes | 1 | JSON, below | Wake, every touch, before sleep |
-| `…/touch` | no | 0 | `{"index":2,"rgb":[255,180,0]}` | Every touch |
+| `…/touch` | no | 0 | `{"index":2,"rgb":[255,180,0]}` | Every quick touch (colour change) |
+| `…/cuddle` | no | 0 | `{"seq":3}` | The plant is held: 1.5 s into the hold, then every 6 s while held (1.4.3+). Apps make Buddy giggle; older apps ignore it |
 | `…/status` | yes | 1 | `online` · `asleep` · `offline` | Connect · before sleep · last will |
 
 `state` payload:
@@ -104,7 +105,7 @@ Service `8e7a0001-6c1d-4f3b-9a5e-706c62756479`:
 
 | Characteristic | UUID | Properties | Value |
 |---|---|---|---|
-| State | `8e7a0002-6c1d-4f3b-9a5e-706c62756479` | read, notify | 8 bytes: `on, index, r, g, b, batt_mv lo, batt_mv hi, touch counter` |
+| State | `8e7a0002-6c1d-4f3b-9a5e-706c62756479` | read, notify | 9 bytes: `on, index, r, g, b, batt_mv lo, batt_mv hi, touch counter, cuddle counter` (the cuddle counter was added in 1.4.3; apps must accept 8 or more bytes) |
 | ID | `8e7a0003-6c1d-4f3b-9a5e-706c62756479` | read | ASCII device ID, e.g. `PB-E50284` |
 
 The app checks the ID characteristic matches the plant you opened, then subscribes to State. A change in the

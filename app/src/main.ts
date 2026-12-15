@@ -1,5 +1,5 @@
 import "./style.css";
-import { phrases, ShuffleBag } from "./reactions";
+import { giggles, phrases, ShuffleBag } from "./reactions";
 import { voice } from "./voice";
 import qrcode from "qrcode-generator";
 import mqtt, { type MqttClient } from "mqtt";
@@ -178,6 +178,9 @@ function onMessage(topic: string, payload: Uint8Array, packet: { retain?: boolea
       if (l.state) Object.assign(l.state, { index: int(t.index, COLOR_NAMES.length - 1), rgb: rgbOf(t.rgb), on: true });
       // A paired phone may receive the same touch over both transports.
       if (!bles.get(plant.id)?.linked) pulse(plant.id);
+    } else if (parts[2] === "cuddle") {
+      // The plant is being held (firmware 1.4.3+). Same de-duplication as touches.
+      if (isLive && !bles.get(plant.id)?.linked) cuddled(plant.id);
     }
   } catch {
     return; // ignore malformed messages
@@ -194,6 +197,7 @@ function onMessage(topic: string, payload: Uint8Array, packet: { retain?: boolea
 // ---------- Bluetooth ----------
 const bles = new Map<string, PlantBle>();
 const bleSeq = new Map<string, number>();
+const bleCuddle = new Map<string, number>();
 let bleError = "";
 
 function onBleState(id: string, b: BleState) {
@@ -214,6 +218,11 @@ function onBleState(id: string, b: BleState) {
   live.set(id, l);
   if (prev !== undefined && prev !== b.touchSeq) pulse(id);
   bleSeq.set(id, b.touchSeq);
+  const prevCuddle = bleCuddle.get(id);
+  if (b.cuddleSeq !== undefined) {
+    if (prevCuddle !== undefined && prevCuddle !== b.cuddleSeq) cuddled(id);
+    bleCuddle.set(id, b.cuddleSeq);
+  }
   if (view !== "add" && view !== "settings") render();
 }
 
@@ -305,6 +314,13 @@ let updateMsg = "";
 
 function pulse(id: string) {
   touched.add(id);
+}
+
+// A long hold on the plant: Buddy giggles; the colour doesn't change.
+function cuddled(id: string) {
+  if (view !== "plant" || mountedId !== id || !buddy || buddy.asleep) return;
+  say(giggleWords.next());
+  buddy.giggle();
 }
 
 function banner(): string {
@@ -405,11 +421,15 @@ const NEXT_VOICE = { voice: "babble", babble: "off", off: "voice" } as const;
 for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, () => voice.unlock(), { capture: true });
 
 const words = new ShuffleBag(phrases);
+const giggleWords = new ShuffleBag(giggles);
 function saySomethingSweet() {
+  say(words.next());
+}
+
+function say(text: string) {
   const bubble = document.getElementById("sweet-talk");
   if (!bubble) return;
   const line = document.createElement("span");
-  const text = words.next();
   line.textContent = text;
   voice.speak(text);
   line.addEventListener("animationend", () => line.remove(), { once: true });
@@ -761,12 +781,10 @@ $app.addEventListener("click", (e) => {
       fabOpen = false;
       return render();
     }
+    // Buddy only reacts to the real plant. A tap on the screen just explains that.
     if (buddy.asleep && !live.get(mountedId)?.status) showHint("Waiting for Buddy. Try touching the plant.");
     else if (buddy.asleep) showHint("Shh… I'm sleeping. Touch the real plant to wake me 🌙");
-    else {
-      saySomethingSweet();
-      buddy.react();
-    }
+    else showHint("Touch the real plant to play with me 🌱");
     return;
   }
   if (t.closest("[data-check-update]")) {

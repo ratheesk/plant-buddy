@@ -113,6 +113,13 @@ export class Buddy {
     if (this.mode === "idle") this.startReaction();
   }
 
+  /** The plant is being held: a giggle, without changing the dress. */
+  giggle() {
+    if (this.mode !== "idle") return;
+    this.reaction = "giggle";
+    this.set("change");
+  }
+
   private startReaction() {
     this.reaction = this.bag.next();
     this.set("change");

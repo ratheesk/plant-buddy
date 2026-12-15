@@ -7,6 +7,19 @@ The web app is deployed continuously and is not versioned here.
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-15
+
+### Changed
+- **Holding the plant is a cuddle:** Buddy giggles in the app as soon as the hold passes 1.5 s, and
+  again every 6 s while it's held. Letting go after a hold no longer changes the colour; only quick
+  taps do.
+- The app reacts only to the real plant: tapping Buddy on the screen shows a hint instead.
+
+### Added
+- `cuddle` cloud message and a 9th Bluetooth state byte (cuddle counter). Both are additions that
+  older apps ignore.
+- Four giggly voice lines for cuddles.
+
 ## [1.4.2] - 2026-12-15
 
 ### Fixed
@@ -57,7 +70,8 @@ First public release.
 - Live state in the app through EMQX Cloud (MQTT over TLS), or over Bluetooth LE when nearby.
 - Per-plant device ID and pairing key, with QR pairing in the app.
 
-[Unreleased]: https://github.com/ratheesk/plant-buddy/compare/v1.4.2...HEAD
+[Unreleased]: https://github.com/ratheesk/plant-buddy/compare/v1.4.3...HEAD
+[1.4.3]: https://github.com/ratheesk/plant-buddy/releases/tag/v1.4.3
 [1.4.2]: https://github.com/ratheesk/plant-buddy/releases/tag/v1.4.2
 [1.4.1]: https://github.com/ratheesk/plant-buddy/releases/tag/v1.4.1
 [1.4.0]: https://github.com/ratheesk/plant-buddy/compare/db049b9...079b59e

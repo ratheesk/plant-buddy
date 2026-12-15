@@ -84,7 +84,8 @@ Constants at the top of `plant_buddy.ino`:
 | `COMMON_ANODE` | `true` | Set `false` for a common-cathode LED (common leg to GND, resistors ~100/33/33 Ω) |
 | `BRIGHTNESS` | 255 | Overall LED brightness |
 | `OFF_PRESS_MS` | 3000 | Hold time that cancels Wi-Fi setup (setup mode only; holding never switches the lamp off) |
-| `TAP_MAX_MS` | 700 | Presses longer than this are cuddles and don't count towards the setup taps |
+| `TAP_MAX_MS` | 1500 | Presses longer than this are cuddles: Buddy giggles, no colour change, not a setup tap |
+| `CUDDLE_REPEAT_MS` | 6000 | While still held, another giggle this often |
 | `IDLE_SLEEP_MS` | 2 min | Sleep after the last touch is released |
 | `LOW_BATT_MV` | 3300 | Low-battery cut-off |
 | `SETUP_TAPS`, `SETUP_TAP_WINDOW` | 5, 3 s | Taps that open Wi-Fi setup |

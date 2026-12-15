@@ -6,8 +6,8 @@ Everything is done by touching the plant (or the soil the touch wire goes into).
 
 | Touch | What happens |
 |---|---|
-| Touch | Next colour, and it stays on it: red → orange → yellow → green → mint → sky blue → blue → purple → pink → white |
-| Hold it (a cuddle) | Stays on as long as you like; the colour changes when you let go |
+| Touch (quick tap) | Next colour, and it stays on it: red → orange → yellow → green → mint → sky blue → blue → purple → pink → white |
+| Hold it (a cuddle) | Buddy giggles in the app (again every few seconds while you hold). The colour stays the same, and it never switches off while held |
 | No touch for 2 minutes | Fades out and sleeps (counted from when you let go) |
 | Touch while asleep | Wakes up on the last colour |
 | 5 quick taps (within 3 s) | Opens Wi-Fi setup (the light breathes blue) |
@@ -81,7 +81,7 @@ With one plant, the app opens straight onto its buddy.
 
 - The buddy's **outfit is the lamp's colour**. Touch the real plant and the buddy hops and sparkles into the new colour.
 - When the lamp sleeps, the buddy **curls up asleep**. Touch the plant to wake both.
-- **Tap the buddy** for a cuddle. Each touch, on the plant or the screen, gets a little speech bubble, said out loud by Buddy.
+- **Buddy reacts to the real plant only.** Each quick touch gets a little dance and a speech bubble, said out loud by Buddy; **holding the plant** makes him giggle. Tapping Buddy on the screen just shows a hint.
 - Top: the plant's name, **Awake / Asleep / Offline**, and battery level.
 - **⋯** opens the menu:
   - 👗 **Wardrobe**: outfit (Petal fairy, Starry night, Strawberry, Ribbon tutu), hairstyle (6 styles) and glow (Soft or Off). Saved per plant on this phone.

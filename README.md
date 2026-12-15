@@ -33,7 +33,7 @@ follows the lamp's colour and who falls asleep when the lamp does.
 
 ## Features
 
-- **Touch the plant** to step through 10 colours; cuddle it as long as you like; it sleeps by itself 2 minutes after the last touch.
+- **Touch the plant** to step through 10 colours; **hold it** and Buddy giggles; it sleeps by itself 2 minutes after the last touch.
 - **Runs on an 18650 cell** charged over USB-C, with a low-battery warning and deep sleep between uses.
 - **Wi-Fi setup from your phone**: the plant opens its own hotspot with a setup page, no app or cable needed.
 - **Live in the app from anywhere** through a free EMQX Cloud MQTT broker (TLS), or **over Bluetooth** when you are nearby with no internet.

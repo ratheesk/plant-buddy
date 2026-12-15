@@ -16,6 +16,11 @@ export const phrases = [
 ] as const;
 
 // Draw without replacement, including across the boundary between two rounds.
+// Said when the plant is held for a while (a cuddle). Each has a recorded clip in public/voice/.
+export const giggles = [
+  "Hehe, that tickles!", "Hehehe, cuddles!", "Hee hee, don’t let go!", "Hehe, I love hugs!",
+] as const;
+
 export class ShuffleBag<T extends string> {
   private remaining: T[] = [];
   private last?: T;
