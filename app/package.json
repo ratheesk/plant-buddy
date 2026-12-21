@@ -10,12 +10,12 @@
   },
   "devDependencies": {
     "@types/web-bluetooth": "^0.0.22",
-    "typescript": "^5.9.3",
-    "vite": "^8.4.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
-    "mqtt": "^5.17.0",
+    "mqtt": "^5.18.0",
     "qrcode-generator": "^2.0.4"
   }
 }
